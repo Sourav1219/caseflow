@@ -141,6 +141,22 @@ R = read, W = create/update, — = no access. Lists are paginated (`?page=`, `?p
 - **CANCELLED / NO_SHOW**: the draft is deleted if it holds nothing but vitals.
 - `visits/{id}/complete/` marks the visit and its appointment COMPLETED.
 
+## Frontend
+```bash
+cd frontend
+pnpm dev              # http://localhost:3000
+pnpm lint             # ESLint (no `any` allowed)
+pnpm typecheck        # next typegen + tsc --noEmit
+pnpm format           # Prettier (with Tailwind class sorting); pnpm format:check to only verify
+pnpm gen:api          # regenerate src/types/api.d.ts from the running Django (http://localhost:8000/api/schema/)
+```
+- **Design reference:** http://localhost:3000/ui (development only; a 404 in production). Switch Light / Dark and check every block.
+- **Theme:** all colours live in `src/app/globals.css` (Theme A, light + dark). Use Tailwind classes such as `bg-primary`, `text-alert`, `glass`, `glow`; never hard-code a colour.
+- **Motion:** `src/lib/motion.ts` (tokens, variants, `useReducedMotionSafe()`). Heavy animation (GSAP, Lenis, `components/fx`) is for the `(marketing)` pages only.
+- **Calling the API:** `import { api } from "@/lib/api"`, e.g. `api.get<Patient[]>("/api/patients/")`. It sends cookies and the CSRF header, refreshes an expired session once, and throws `ApiError { status, detail, errors }`.
+- **Folders:** `components/ui` (shadcn, generated), `components/fx` (animated components adapted from open libraries; each file names its source), `components/app` (our own components).
+- Route groups: `(marketing)` landing/about, `(auth)` login/change-password, `(app)` doctor/reception/admin, `(portal)` patient portal.
+
 ## Tests
 ```bash
 cd backend && python manage.py test apps

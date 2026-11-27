@@ -1,0 +1,7 @@
+.next
+node_modules
+pnpm-lock.yaml
+next-env.d.ts
+src/types/api.d.ts
+public
+src/components/ui
