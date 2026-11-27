@@ -116,16 +116,17 @@ function Block({
 }
 
 const chartData = [
-  { day: "Mon", visits: 24, followUps: 9 },
-  { day: "Tue", visits: 31, followUps: 12 },
-  { day: "Wed", visits: 27, followUps: 10 },
-  { day: "Thu", visits: 35, followUps: 15 },
-  { day: "Fri", visits: 29, followUps: 11 },
-  { day: "Sat", visits: 18, followUps: 6 },
+  { day: "Mon", visits: 24, followUps: 9, walkIns: 7 },
+  { day: "Tue", visits: 31, followUps: 12, walkIns: 9 },
+  { day: "Wed", visits: 27, followUps: 10, walkIns: 8 },
+  { day: "Thu", visits: 35, followUps: 15, walkIns: 10 },
+  { day: "Fri", visits: 29, followUps: 11, walkIns: 8 },
+  { day: "Sat", visits: 18, followUps: 6, walkIns: 6 },
 ];
 const chartConfig = {
   visits: { label: "New visits", color: "var(--chart-1)" },
   followUps: { label: "Follow-ups", color: "var(--chart-2)" },
+  walkIns: { label: "Walk-ins", color: "var(--chart-3)" },
 } satisfies ChartConfig;
 
 const formSchema = z.object({
@@ -524,8 +525,9 @@ export function Gallery() {
             <XAxis dataKey="day" tickLine={false} axisLine={false} tickMargin={8} />
             <ChartTooltip content={<ChartTooltipContent />} />
             <ChartLegend content={<ChartLegendContent />} />
-            <Bar dataKey="visits" fill="var(--color-visits)" radius={4} />
-            <Bar dataKey="followUps" fill="var(--color-followUps)" radius={4} />
+            <Bar dataKey="visits" fill="var(--color-visits)" radius={4} isAnimationActive={false} />
+            <Bar dataKey="followUps" fill="var(--color-followUps)" radius={4} isAnimationActive={false} />
+            <Bar dataKey="walkIns" fill="var(--color-walkIns)" radius={4} isAnimationActive={false} />
           </BarChart>
         </ChartContainer>
         <div className="flex gap-2">
