@@ -10,3 +10,4 @@ WeasyPrint==70.0
 qrcode==8.2
 python-decouple==3.8
 psycopg[binary]==3.3.9
+Faker==40.63.0

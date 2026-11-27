@@ -62,3 +62,21 @@ cd frontend && pnpm dev
 
 ## Creating a superuser
 `python manage.py createsuperuser` (inside `backend/` with the venv active). Superusers are given the ADMIN role automatically.
+
+## Demo data
+With the venv active, inside `backend/`:
+```bash
+python manage.py seed_demo          # first time
+python manage.py seed_demo --reset  # wipe clinical data + demo users, then reseed (DEBUG only)
+```
+It creates 2 doctors, a receptionist, a demo admin, clinic settings, 80 drugs, 30 patients with
+histories, 60 past visits and today's appointments. Every demo login uses the password `Demo@1234`
+(the usernames are printed at the end). `--reset` never deletes your own superuser.
+
+## Tests
+```bash
+cd backend && python manage.py test apps
+```
+
+## Database diagram
+See [backend/docs/erd.md](backend/docs/erd.md) (Mermaid, renders on GitHub).

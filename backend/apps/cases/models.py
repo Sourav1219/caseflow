@@ -1,0 +1,276 @@
+"""A visit and the structured case taking recorded during it."""
+from decimal import ROUND_HALF_UP, Decimal
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+from django.utils import timezone
+
+from apps.appointments.models import Appointment
+from apps.core.models import TimeStampedModel
+from apps.patients.models import Patient
+
+# Review of systems keys, in the order they are shown.
+ROS_SYSTEMS: tuple[str, ...] = (
+    "general",
+    "cardiovascular",
+    "respiratory",
+    "gastrointestinal",
+    "genitourinary",
+    "musculoskeletal",
+    "neurological",
+    "skin",
+    "endocrine",
+    "psychiatric",
+    "ent",
+    "eyes",
+)
+
+
+def default_ros_data() -> dict[str, dict[str, object]]:
+    """Empty review of systems: every system present with no findings."""
+    return {key: {"positives": [], "negatives": [], "notes": ""} for key in ROS_SYSTEMS}
+
+
+class Visit(TimeStampedModel):
+    """One consultation. Everything recorded in it hangs off this row."""
+
+    class VisitType(models.TextChoices):
+        NEW = "NEW", "New"
+        FOLLOW_UP = "FOLLOW_UP", "Follow-up"
+
+    class Status(models.TextChoices):
+        DRAFT = "DRAFT", "Draft"
+        COMPLETED = "COMPLETED", "Completed"
+
+    patient = models.ForeignKey(Patient, on_delete=models.PROTECT, related_name="visits")
+    doctor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="doctor_visits",
+        limit_choices_to={"role": "DOCTOR"},
+    )
+    appointment = models.OneToOneField(
+        Appointment, on_delete=models.SET_NULL, null=True, blank=True, related_name="visit"
+    )
+    visit_type = models.CharField(max_length=10, choices=VisitType.choices, default=VisitType.NEW)
+    previous_visit = models.ForeignKey(
+        "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="follow_ups"
+    )
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
+    started_at = models.DateTimeField(default=timezone.now)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    investigations_advised = models.TextField(blank=True)
+    advice = models.TextField(blank=True)
+    follow_up_date = models.DateField(null=True, blank=True)
+    doctor_private_notes = models.TextField(blank=True, help_text="Never shown to the patient.")
+
+    class Meta:
+        ordering = ["-started_at"]
+        indexes = [models.Index(fields=["patient", "started_at"], name="visit_patient_started_idx")]
+
+    def clean(self) -> None:
+        """Doctor must be a DOCTOR; a previous visit must belong to the same patient."""
+        if self.doctor_id and self.doctor.role != "DOCTOR":
+            raise ValidationError({"doctor": "Selected user is not a doctor."})
+        if self.previous_visit_id and self.previous_visit.patient_id != self.patient_id:
+            raise ValidationError({"previous_visit": "Previous visit belongs to a different patient."})
+
+    def __str__(self) -> str:
+        return f"{self.patient} {timezone.localtime(self.started_at):%d %b %Y} ({self.get_visit_type_display()})"
+
+
+class Vitals(TimeStampedModel):
+    visit = models.OneToOneField(Visit, on_delete=models.CASCADE, related_name="vitals")
+    bp_systolic = models.PositiveSmallIntegerField(null=True, blank=True, help_text="mmHg")
+    bp_diastolic = models.PositiveSmallIntegerField(null=True, blank=True, help_text="mmHg")
+    pulse = models.PositiveSmallIntegerField(null=True, blank=True, help_text="beats/min")
+    temperature_c = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    respiratory_rate = models.PositiveSmallIntegerField(null=True, blank=True, help_text="breaths/min")
+    spo2 = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MaxValueValidator(100)], help_text="%"
+    )
+    weight_kg = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    height_cm = models.DecimalField(max_digits=5, decimal_places=1, null=True, blank=True)
+    bmi = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True, editable=False)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="vitals_recorded",
+    )
+
+    class Meta:
+        verbose_name_plural = "vitals"
+        ordering = ["-created_at"]
+
+    @staticmethod
+    def compute_bmi(weight_kg: Decimal | float | None, height_cm: Decimal | float | None) -> Decimal | None:
+        """BMI = weight (kg) / height (m)^2, rounded to 1 decimal. None if either value is missing."""
+        if not weight_kg or not height_cm:
+            return None
+        height_m = Decimal(str(height_cm)) / 100
+        bmi = Decimal(str(weight_kg)) / (height_m * height_m)
+        return bmi.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+
+    def save(self, *args: object, **kwargs: object) -> None:
+        """Recalculate BMI every time vitals are saved."""
+        self.bmi = self.compute_bmi(self.weight_kg, self.height_cm)
+        super().save(*args, **kwargs)  # type: ignore[arg-type]
+
+    def __str__(self) -> str:
+        return f"Vitals for {self.visit}"
+
+
+class ChiefComplaint(TimeStampedModel):
+    class DurationUnit(models.TextChoices):
+        HOURS = "HOURS", "Hours"
+        DAYS = "DAYS", "Days"
+        WEEKS = "WEEKS", "Weeks"
+        MONTHS = "MONTHS", "Months"
+        YEARS = "YEARS", "Years"
+
+    visit = models.ForeignKey(Visit, on_delete=models.CASCADE, related_name="chief_complaints")
+    complaint = models.CharField(max_length=200)
+    duration_value = models.PositiveSmallIntegerField(null=True, blank=True)
+    duration_unit = models.CharField(max_length=6, choices=DurationUnit.choices, blank=True)
+    order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["visit", "order"]
+
+    def __str__(self) -> str:
+        if self.duration_value and self.duration_unit:
+            return f"{self.complaint} x {self.duration_value} {self.get_duration_unit_display().lower()}"
+        return self.complaint
+
+
+class PresentIllness(TimeStampedModel):
+    """History of presenting illness, structured with the usual OPQRST-style fields."""
+
+    visit = models.OneToOneField(Visit, on_delete=models.CASCADE, related_name="present_illness")
+    onset = models.CharField(max_length=150, blank=True)
+    location = models.CharField(max_length=150, blank=True)
+    duration_text = models.CharField(max_length=150, blank=True)
+    character = models.CharField(max_length=150, blank=True)
+    aggravating_factors = models.TextField(blank=True)
+    relieving_factors = models.TextField(blank=True)
+    radiation = models.CharField(max_length=150, blank=True)
+    timing = models.CharField(max_length=150, blank=True)
+    severity = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(0), MaxValueValidator(10)], help_text="0-10"
+    )
+    associated_symptoms = models.TextField(blank=True)
+    treatments_tried = models.TextField(blank=True)
+    narrative = models.TextField(blank=True)
+
+    class Meta:
+        verbose_name_plural = "present illness"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"Present illness for {self.visit}"
+
+
+class ReviewOfSystems(TimeStampedModel):
+    """data = {system_key: {"positives": [...], "negatives": [...], "notes": "..."}} for ROS_SYSTEMS."""
+
+    visit = models.OneToOneField(Visit, on_delete=models.CASCADE, related_name="review_of_systems")
+    data = models.JSONField(default=default_ros_data)
+
+    class Meta:
+        verbose_name_plural = "reviews of systems"
+        ordering = ["-created_at"]
+
+    def clean(self) -> None:
+        """Only known systems, each with list positives/negatives and string notes."""
+        if not isinstance(self.data, dict):
+            raise ValidationError({"data": "Must be an object keyed by system."})
+        unknown = set(self.data) - set(ROS_SYSTEMS)
+        if unknown:
+            raise ValidationError({"data": f"Unknown systems: {', '.join(sorted(unknown))}."})
+        for key, entry in self.data.items():
+            if (
+                not isinstance(entry, dict)
+                or not isinstance(entry.get("positives", []), list)
+                or not isinstance(entry.get("negatives", []), list)
+                or not isinstance(entry.get("notes", ""), str)
+            ):
+                raise ValidationError({"data": f"'{key}' needs positives (list), negatives (list), notes (text)."})
+
+    def __str__(self) -> str:
+        return f"ROS for {self.visit}"
+
+
+class Examination(TimeStampedModel):
+    """General + systemic examination and a body map of marked points."""
+
+    visit = models.OneToOneField(Visit, on_delete=models.CASCADE, related_name="examination")
+    general_examination = models.TextField(blank=True)
+    systemic_examination = models.JSONField(default=dict, blank=True, help_text='{"cardiovascular": "S1 S2 heard"}')
+    body_map = models.JSONField(
+        default=list, blank=True, help_text='[{"view": "front", "x": 0.5, "y": 0.3, "label": "", "pain": 6}]'
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def clean(self) -> None:
+        """Each body map point needs view front|back and numeric x, y."""
+        if not isinstance(self.body_map, list):
+            raise ValidationError({"body_map": "Must be a list of points."})
+        for point in self.body_map:
+            if (
+                not isinstance(point, dict)
+                or point.get("view") not in ("front", "back")
+                or not isinstance(point.get("x"), (int, float))
+                or not isinstance(point.get("y"), (int, float))
+            ):
+                raise ValidationError({"body_map": "Each point needs view (front/back), x and y."})
+
+    def __str__(self) -> str:
+        return f"Examination for {self.visit}"
+
+
+class Diagnosis(TimeStampedModel):
+    class Kind(models.TextChoices):
+        PROVISIONAL = "PROVISIONAL", "Provisional"
+        FINAL = "FINAL", "Final"
+
+    visit = models.ForeignKey(Visit, on_delete=models.CASCADE, related_name="diagnoses")
+    description = models.CharField(max_length=255)
+    icd10_code = models.CharField(max_length=10, blank=True)
+    kind = models.CharField(max_length=12, choices=Kind.choices, default=Kind.PROVISIONAL)
+
+    class Meta:
+        verbose_name_plural = "diagnoses"
+        ordering = ["visit", "created_at"]
+
+    def __str__(self) -> str:
+        code = f" [{self.icd10_code}]" if self.icd10_code else ""
+        return f"{self.description}{code}"
+
+
+class ComplaintProgress(TimeStampedModel):
+    """On a follow-up: how each earlier complaint has changed."""
+
+    class Status(models.TextChoices):
+        IMPROVED = "IMPROVED", "Improved"
+        SAME = "SAME", "Same"
+        WORSE = "WORSE", "Worse"
+        RESOLVED = "RESOLVED", "Resolved"
+        NEW = "NEW", "New"
+
+    visit = models.ForeignKey(Visit, on_delete=models.CASCADE, related_name="complaint_progress")
+    complaint_text = models.CharField(max_length=200)
+    status = models.CharField(max_length=10, choices=Status.choices)
+    note = models.TextField(blank=True)
+
+    class Meta:
+        verbose_name_plural = "complaint progress"
+        ordering = ["visit", "created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.complaint_text}: {self.get_status_display()}"

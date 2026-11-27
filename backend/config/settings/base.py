@@ -23,8 +23,15 @@ INSTALLED_APPS = [
     "django_filters",
     "drf_spectacular",
     # Local
-    "apps.accounts",
     "apps.core",
+    "apps.accounts",
+    "apps.clinic",
+    "apps.patients",
+    "apps.appointments",
+    "apps.cases",
+    "apps.prescriptions",
+    "apps.documents",
+    "apps.audit",
 ]
 
 MIDDLEWARE = [
