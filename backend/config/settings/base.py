@@ -1,4 +1,5 @@
 """Base settings shared by dev and prod. Secrets are read from backend/.env."""
+from datetime import timedelta
 from pathlib import Path
 
 from decouple import Csv, config
@@ -19,6 +20,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     # Third party
     "rest_framework",
+    "rest_framework_simplejwt.token_blacklist",
     "corsheaders",
     "django_filters",
     "drf_spectacular",
@@ -99,13 +101,82 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_AUTHENTICATION_CLASSES": ["apps.accounts.authentication.CookieJWTAuthentication"],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.CaseFlowPagination",
+    "PAGE_SIZE": 20,
+    "DEFAULT_FILTER_BACKENDS": [
+        "django_filters.rest_framework.DjangoFilterBackend",
+        "rest_framework.filters.SearchFilter",
+        "rest_framework.filters.OrderingFilter",
+    ],
+    "DEFAULT_THROTTLE_RATES": {"login": "5/min"},
+    # How many proxies sit in front of Django and append to X-Forwarded-For (Next.js dev server = 1;
+    # production behind Vercel + Render's load balancer = 2). Used for throttling and audit IPs.
+    "NUM_PROXIES": config("TRUSTED_PROXY_COUNT", default=1, cast=int),
+    "EXCEPTION_HANDLER": "apps.core.exceptions.custom_exception_handler",
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "TEST_REQUEST_DEFAULT_FORMAT": "json",
 }
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+    "UPDATE_LAST_LOGIN": True,
+}
+
+# JWTs live in httpOnly cookies (never in localStorage). Both use path "/" so Next.js server code
+# can see them on page routes too.
+AUTH_COOKIE_ACCESS = "access"
+AUTH_COOKIE_REFRESH = "refresh"
+AUTH_COOKIE_SECURE = not DEBUG
+AUTH_COOKIE_SAMESITE = "Lax"
+
+# The frontend reads csrftoken from document.cookie and sends it back as X-CSRFToken.
+CSRF_COOKIE_HTTPONLY = False
+CSRF_COOKIE_SAMESITE = "Lax"
+
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB per document
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "CaseFlow API",
-    "DESCRIPTION": "Patient case taking software API",
-    "VERSION": "0.1.0",
+    "DESCRIPTION": (
+        "Patient case taking API.\n\n"
+        "**Authentication**: call `GET /api/auth/csrf/`, then `POST /api/auth/login/`. The server sets "
+        "httpOnly cookies `access` (15 min) and `refresh` (7 days); the browser sends them automatically. "
+        "Every POST/PUT/PATCH/DELETE must include the header `X-CSRFToken` with the value of the "
+        "`csrftoken` cookie (Swagger UI adds it for you)."
+    ),
+    "VERSION": "0.3.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "COMPONENT_SPLIT_REQUEST": True,
+    "SERVE_PERMISSIONS": ["rest_framework.permissions.AllowAny"],
+    "SWAGGER_UI_SETTINGS": {"persistAuthorization": True, "withCredentials": True},
+    # Several models have a "status"/"role" field with different choices; give each enum a clear name.
+    "ENUM_NAME_OVERRIDES": {
+        "UserRoleEnum": "apps.accounts.models.User.Role",
+        "StaffRoleEnum": "apps.accounts.serializers.STAFF_ROLE_CHOICES",
+        "AppointmentStatusEnum": "apps.appointments.models.Appointment.Status",
+        "VisitStatusEnum": "apps.cases.models.Visit.Status",
+        "ComplaintProgressStatusEnum": "apps.cases.models.ComplaintProgress.Status",
+        "ConditionStatusEnum": "apps.patients.models.PastMedicalCondition.Status",
+    },
+    "TAGS": [
+        {"name": "Auth", "description": "Login, logout, token refresh, current user"},
+        {"name": "Patients", "description": "Patient demographics"},
+        {"name": "Patient history", "description": "Allergies, conditions, surgeries, family/social history"},
+        {"name": "Visits", "description": "Consultations and structured case taking"},
+        {"name": "Prescriptions", "description": "Prescriptions and templates"},
+        {"name": "Drugs", "description": "Drug catalogue"},
+        {"name": "Documents", "description": "Uploaded reports and files"},
+        {"name": "Appointments", "description": "Bookings, queue tokens, doctors"},
+        {"name": "Staff", "description": "Doctor and receptionist accounts (admin)"},
+        {"name": "Clinic", "description": "Clinic settings"},
+        {"name": "Audit", "description": "Audit trail (admin)"},
+        {"name": "System", "description": "Health check"},
+    ],
 }
 
 CORS_ALLOWED_ORIGINS = config("CORS_ALLOWED_ORIGINS", default="http://localhost:3000", cast=Csv())

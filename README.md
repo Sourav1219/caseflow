@@ -73,6 +73,74 @@ It creates 2 doctors, a receptionist, a demo admin, clinic settings, 80 drugs, 3
 histories, 60 past visits and today's appointments. Every demo login uses the password `Demo@1234`
 (the usernames are printed at the end). `--reset` never deletes your own superuser.
 
+## API
+Interactive docs: **http://localhost:8000/api/docs/** (Swagger UI; public only while `DEBUG=True`).
+Raw OpenAPI schema: `/api/schema/`. In the browser the frontend always calls `/api/...` on
+`localhost:3000`, and Next.js proxies it to Django, so the cookies stay first-party.
+
+### Demo logins (after `python manage.py seed_demo`)
+| Role | Username | Password |
+|---|---|---|
+| Admin | `admin_demo` | `Demo@1234` |
+| Doctor | `dr_mehta`, `dr_iyer` | `Demo@1234` |
+| Receptionist | `reception` | `Demo@1234` |
+
+### How authentication works
+1. `GET /api/auth/csrf/` sets the `csrftoken` cookie (readable by JavaScript).
+2. `POST /api/auth/login/` with `{"username_or_email", "password"}` sets two **httpOnly** cookies:
+   `access` (15 min) and `refresh` (7 days). Tokens never appear in JSON or in localStorage.
+3. The browser sends the cookies automatically. Every POST/PUT/PATCH/DELETE must also send the
+   header `X-CSRFToken: <value of the csrftoken cookie>`:
+   ```ts
+   const csrf = document.cookie.split("; ").find((c) => c.startsWith("csrftoken="))?.split("=")[1] ?? "";
+   await fetch("/api/patients/", {
+     method: "POST",
+     credentials: "include",
+     headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
+     body: JSON.stringify(data),
+   });
+   ```
+4. A `401` means the access token expired: call `POST /api/auth/refresh/` (rotates the refresh
+   cookie) and retry once. If refresh also returns 401, send the user to the login page.
+5. Login is limited to 5 attempts per minute per IP (`429` after that).
+
+Every error has the shape `{"detail": "message", "errors": {"field": ["message"]}}`. Nested fields
+use dotted paths, e.g. `chief_complaints.0.complaint`.
+
+### Endpoints
+R = read, W = create/update, — = no access. Lists are paginated (`?page=`, `?page_size=` up to 100).
+
+| Endpoint | Doctor | Receptionist | Admin | Patient |
+|---|---|---|---|---|
+| `POST auth/login/`, `auth/logout/`, `auth/refresh/`, `GET auth/csrf/` | ✓ | ✓ | ✓ | ✓ |
+| `GET auth/me/`, `POST auth/change-password/` | ✓ | ✓ | ✓ | ✓ |
+| `patients/` (search `patient_id`, name, phone; filter `gender`, `blood_group`, `created_after/before`) | RW | RW | R | — |
+| `patients/{id}/allergies/` | RW | R | R | — |
+| `patients/{id}/conditions/`, `surgeries/`, `family-history/`, `medications/`, `immunizations/` | RW | — | R | — |
+| `patients/{id}/social-history/` (GET / PUT / PATCH) | RW | — | R | — |
+| `visits/` (filter `patient`, `doctor`, `status`, `date_after/before`; PATCH saves nested sections) | RW | — | R | — |
+| `POST visits/{id}/complete/` (visit becomes read-only; edits then return 409) | W | — | — | — |
+| `visits/{id}/vitals/` (GET / PUT / PATCH) | RW | RW | R | — |
+| `prescriptions/` (items nested) | RW | — | R | — |
+| `prescription-templates/` (own only) | RW | — | — | — |
+| `drugs/` (search `name`) | R | R | RW | — |
+| `documents/` (multipart; pdf/jpg/jpeg/png/webp, max 10 MB), `documents/{id}/download/` | RW | RW | RW | — |
+| `appointments/` (filter `date`, `doctor`, `status`, `patient`; no delete, use status CANCELLED) | RW | RW | RW | — |
+| `doctors/` (active doctors with schedules, for booking) | R | R | R | — |
+| `staff/`, `staff/{id}/deactivate/`, `staff/{id}/activate/` | — | — | RW | — |
+| `clinic-settings/` (GET / PUT / PATCH) | R | R | RW | R |
+| `audit-logs/` (filter `user`, `patient`, `action`, `date_after/before`) | — | — | R | — |
+| `health/` | public | public | public | public |
+
+`doctor_private_notes` is only ever returned to doctors and admins.
+
+### Appointment status → visit
+- **CHECKED_IN**: a DRAFT visit is created (its id appears as `visit_id` on the appointment), so
+  the receptionist can record vitals at `visits/{visit_id}/vitals/`. `started_at` stays empty.
+- **IN_CONSULTATION**, or a doctor opening the draft: `started_at` is set (waiting time isn't counted).
+- **CANCELLED / NO_SHOW**: the draft is deleted if it holds nothing but vitals.
+- `visits/{id}/complete/` marks the visit and its appointment COMPLETED.
+
 ## Tests
 ```bash
 cd backend && python manage.py test apps

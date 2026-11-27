@@ -28,6 +28,7 @@ from apps.cases.models import (
     Vitals,
     default_ros_data,
 )
+from apps.cases.services import ensure_draft_visit
 from apps.clinic.models import ClinicSettings
 from apps.documents.models import PatientDocument
 from apps.patients.models import (
@@ -561,6 +562,9 @@ class Command(BaseCommand):
             if status in ("COMPLETED", "IN_CONSULTATION"):
                 # Today's visits are treated as new problems (no previous_visit link).
                 self.create_visit(patient, doctor, appt, scenario, None, completed=status == "COMPLETED")
+            elif status == "CHECKED_IN":
+                # Same as the API: check-in creates a waiting DRAFT visit (started_at empty) for vitals.
+                ensure_draft_visit(appt)
         return len(plans)
 
     # ------------------------------------------------------------------ output

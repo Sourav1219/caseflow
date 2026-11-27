@@ -33,6 +33,37 @@ def default_ros_data() -> dict[str, dict[str, object]]:
     return {key: {"positives": [], "negatives": [], "notes": ""} for key in ROS_SYSTEMS}
 
 
+def validate_ros_data(data: object) -> None:
+    """Only known systems, each with list positives/negatives and string notes."""
+    if not isinstance(data, dict):
+        raise ValidationError("Must be an object keyed by system.")
+    unknown = set(data) - set(ROS_SYSTEMS)
+    if unknown:
+        raise ValidationError(f"Unknown systems: {', '.join(sorted(unknown))}.")
+    for key, entry in data.items():
+        if (
+            not isinstance(entry, dict)
+            or not isinstance(entry.get("positives", []), list)
+            or not isinstance(entry.get("negatives", []), list)
+            or not isinstance(entry.get("notes", ""), str)
+        ):
+            raise ValidationError(f"'{key}' needs positives (list), negatives (list), notes (text).")
+
+
+def validate_body_map(points: object) -> None:
+    """Each body map point needs view front|back and numeric x, y."""
+    if not isinstance(points, list):
+        raise ValidationError("Must be a list of points.")
+    for point in points:
+        if (
+            not isinstance(point, dict)
+            or point.get("view") not in ("front", "back")
+            or not isinstance(point.get("x"), (int, float))
+            or not isinstance(point.get("y"), (int, float))
+        ):
+            raise ValidationError("Each point needs view (front/back), x and y.")
+
+
 class Visit(TimeStampedModel):
     """One consultation. Everything recorded in it hangs off this row."""
 
@@ -59,7 +90,9 @@ class Visit(TimeStampedModel):
         "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="follow_ups"
     )
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
-    started_at = models.DateTimeField(default=timezone.now)
+    started_at = models.DateTimeField(
+        null=True, blank=True, help_text="When the doctor actually started the consultation (not check-in)."
+    )
     completed_at = models.DateTimeField(null=True, blank=True)
     investigations_advised = models.TextField(blank=True)
     advice = models.TextField(blank=True)
@@ -67,8 +100,23 @@ class Visit(TimeStampedModel):
     doctor_private_notes = models.TextField(blank=True, help_text="Never shown to the patient.")
 
     class Meta:
-        ordering = ["-started_at"]
+        # Drafts that have not started yet (patient waiting) first, then newest consultations.
+        ordering = [models.F("started_at").desc(nulls_first=True), "-created_at"]
         indexes = [models.Index(fields=["patient", "started_at"], name="visit_patient_started_idx")]
+
+    def has_clinical_data(self) -> bool:
+        """True if anything beyond vitals was recorded (used to decide if an empty draft can be discarded)."""
+        if any([self.investigations_advised, self.advice, self.follow_up_date, self.doctor_private_notes]):
+            return True
+        related = ("chief_complaints", "diagnoses", "complaint_progress", "documents")
+        if any(getattr(self, name).exists() for name in related):
+            return True
+        one_to_one = (PresentIllness, ReviewOfSystems, Examination)
+        if any(model.objects.filter(visit=self).exists() for model in one_to_one):
+            return True
+        from apps.prescriptions.models import Prescription  # avoid circular import
+
+        return Prescription.objects.filter(visit=self).exists()
 
     def clean(self) -> None:
         """Doctor must be a DOCTOR; a previous visit must belong to the same patient."""
@@ -78,7 +126,8 @@ class Visit(TimeStampedModel):
             raise ValidationError({"previous_visit": "Previous visit belongs to a different patient."})
 
     def __str__(self) -> str:
-        return f"{self.patient} {timezone.localtime(self.started_at):%d %b %Y} ({self.get_visit_type_display()})"
+        when = timezone.localtime(self.started_at or self.created_at or timezone.now())
+        return f"{self.patient} {when:%d %b %Y} ({self.get_visit_type_display()})"
 
 
 class Vitals(TimeStampedModel):
@@ -185,20 +234,11 @@ class ReviewOfSystems(TimeStampedModel):
         ordering = ["-created_at"]
 
     def clean(self) -> None:
-        """Only known systems, each with list positives/negatives and string notes."""
-        if not isinstance(self.data, dict):
-            raise ValidationError({"data": "Must be an object keyed by system."})
-        unknown = set(self.data) - set(ROS_SYSTEMS)
-        if unknown:
-            raise ValidationError({"data": f"Unknown systems: {', '.join(sorted(unknown))}."})
-        for key, entry in self.data.items():
-            if (
-                not isinstance(entry, dict)
-                or not isinstance(entry.get("positives", []), list)
-                or not isinstance(entry.get("negatives", []), list)
-                or not isinstance(entry.get("notes", ""), str)
-            ):
-                raise ValidationError({"data": f"'{key}' needs positives (list), negatives (list), notes (text)."})
+        """Validate the JSON structure."""
+        try:
+            validate_ros_data(self.data)
+        except ValidationError as exc:
+            raise ValidationError({"data": exc.messages}) from exc
 
     def __str__(self) -> str:
         return f"ROS for {self.visit}"
@@ -218,17 +258,11 @@ class Examination(TimeStampedModel):
         ordering = ["-created_at"]
 
     def clean(self) -> None:
-        """Each body map point needs view front|back and numeric x, y."""
-        if not isinstance(self.body_map, list):
-            raise ValidationError({"body_map": "Must be a list of points."})
-        for point in self.body_map:
-            if (
-                not isinstance(point, dict)
-                or point.get("view") not in ("front", "back")
-                or not isinstance(point.get("x"), (int, float))
-                or not isinstance(point.get("y"), (int, float))
-            ):
-                raise ValidationError({"body_map": "Each point needs view (front/back), x and y."})
+        """Validate the body map points."""
+        try:
+            validate_body_map(self.body_map)
+        except ValidationError as exc:
+            raise ValidationError({"body_map": exc.messages}) from exc
 
     def __str__(self) -> str:
         return f"Examination for {self.visit}"
