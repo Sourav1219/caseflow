@@ -193,7 +193,7 @@ export function Gallery() {
           <Button variant="destructive">Delete</Button>
           <Button variant="link">Link</Button>
           <Button disabled>Disabled</Button>
-          <Button className="glow">Glow</Button>
+          <Button className="glow">Accent ring</Button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="xs">xs</Button>
@@ -219,12 +219,12 @@ export function Gallery() {
           <Badge className="gap-1 bg-alert text-alert-foreground">
             <AlertTriangleIcon className="size-3" /> Allergy: Penicillin · Severe
           </Badge>
-          <Badge className="gap-1 border border-alert/60 bg-alert/15 text-foreground">
-            <AlertTriangleIcon className="size-3 text-alert" /> Aspirin · Moderate
+          <Badge className="gap-1 border border-alert-foreground/30 bg-alert text-alert-foreground">
+            <AlertTriangleIcon className="size-3" /> Aspirin · Moderate
           </Badge>
         </div>
-        <Alert className="border-alert/60 bg-alert/10">
-          <AlertTriangleIcon className="text-alert" />
+        <Alert className="border-alert-foreground/30 bg-alert text-alert-foreground">
+          <AlertTriangleIcon className="text-alert-foreground" />
           <AlertTitle>Allergy alert</AlertTitle>
           <AlertDescription>Penicillin: severe skin reaction. Confirm before prescribing.</AlertDescription>
         </Alert>

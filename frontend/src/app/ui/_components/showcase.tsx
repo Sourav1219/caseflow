@@ -75,9 +75,9 @@ export function Showcase() {
 
       <main className="mx-auto max-w-7xl space-y-14 px-4 py-10">
         <div className="space-y-2">
-          <h1 className="font-display text-6xl">Clinical calm</h1>
+          <h1 className="font-display text-6xl">Sage and paper</h1>
           <p className="max-w-2xl text-muted-foreground">
-            Theme A reference: switch Light / Dark above and check every block in both. Colours come only from
+            Theme reference: switch Light / Dark above and check every block in both. Colours come only from
             CSS variables in <code className="font-mono text-sm">globals.css</code>.
           </p>
         </div>

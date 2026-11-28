@@ -90,7 +90,7 @@ function FormLabel({ className, ...props }: React.ComponentProps<typeof Label>) 
     <Label
       data-slot="form-label"
       data-error={!!error}
-      className={cn("data-[error=true]:text-alert", className)}
+      className={cn("data-[error=true]:text-alert-foreground", className)}
       htmlFor={formItemId}
       {...props}
     />
@@ -135,7 +135,7 @@ function FormMessage({ className, ...props }: React.ComponentProps<"p">) {
       data-slot="form-message"
       id={formMessageId}
       role={error ? "alert" : undefined}
-      className={cn("text-sm text-alert", className)}
+      className={cn("text-sm text-alert-foreground", className)}
       {...props}
     >
       {body}

@@ -27,7 +27,10 @@ export async function BackendStatus() {
   const { ok, message } = await checkBackend(backend);
   return (
     <p className="inline-flex items-center gap-2 text-sm text-muted-foreground" role="status">
-      <span aria-hidden className={`size-2 rounded-full ${ok ? "bg-success" : "bg-alert"}`} />
+      <span
+        aria-hidden
+        className={`size-2 rounded-full ${ok ? "bg-success-foreground" : "bg-alert-foreground"}`}
+      />
       {message}
     </p>
   );
