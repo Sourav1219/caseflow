@@ -8,9 +8,11 @@
  * window height, and a step becomes active when the tip reaches its node, so the active card is
  * always fully on screen. No pinning (the page never stops moving), any window size works, and the
  * heading stays in view beside the steps on large screens (CSS sticky).
+ * Pace: the line glides after the scroll on a soft, non-bouncing spring and the cards change over
+ * ~700 ms with the page's ease-out curve, matching the other public-page animations.
  * Reduced motion: the line is drawn and every step is shown as active.
  */
-import { motion, useMotionValueEvent, useScroll, useTransform } from "motion/react";
+import { motion, useMotionValueEvent, useScroll, useSpring, useTransform } from "motion/react";
 import { useLayoutEffect, useRef, useState } from "react";
 
 import { usePrefersReducedMotion } from "@/lib/motion";
@@ -67,12 +69,18 @@ export function HowItWorks() {
     target: lineRef,
     offset: [`start ${TIP * 100}%`, `end ${TIP * 100}%`],
   });
-  const tipY = useTransform(scrollYProgress, (p) => p * track.height);
+  // The drawn line trails the scroll by ~0.15 s and settles softly (over-damped: no bounce), so it
+  // glides without falling behind a fast scroll.
+  const drawn = useSpring(scrollYProgress, { stiffness: 200, damping: 30, mass: 0.4, restDelta: 0.0005 });
+  const tipY = useTransform(drawn, (p) => p * track.height);
 
-  useMotionValueEvent(scrollYProgress, "change", (p) => {
+  // Steps follow the drawn line itself, so a card lights exactly as the line reaches its node.
+  useMotionValueEvent(drawn, "change", (p) => {
     let reached = 0;
     track.stops.forEach((stop, i) => {
-      if (p >= stop - 0.001) reached = i;
+      // Within 2% (~10px, inside the node circle): a spring only creeps the last bit toward its
+      // target, so an exact match would light the last step late.
+      if (p >= stop - 0.02) reached = i;
     });
     setActive(reached);
   });
@@ -95,7 +103,9 @@ export function HowItWorks() {
           </p>
           <p aria-hidden className="mt-8 hidden items-center gap-3 font-mono text-xs text-ink-muted lg:flex">
             <span className="h-px w-8 bg-line-strong" />
-            Step {current + 1} of {STEPS.length} · {STEPS[current].title}
+            <span key={current} className="animate-word-in">
+              Step {current + 1} of {STEPS.length} · {STEPS[current].title}
+            </span>
           </p>
         </div>
 
@@ -110,7 +120,7 @@ export function HowItWorks() {
             <div className="absolute inset-0 border-l border-dashed border-line-strong" />
             <motion.div
               className="absolute inset-x-0 top-0 h-full w-[2px] origin-top -translate-x-[0.5px] rounded-full bg-sage"
-              style={{ scaleY: reduced ? 1 : scrollYProgress }}
+              style={{ scaleY: reduced ? 1 : drawn }}
             />
             {reduced ? null : (
               <motion.span
@@ -135,13 +145,13 @@ export function HowItWorks() {
                       nodeRefs.current[i] = el;
                     }}
                     className={cn(
-                      "relative z-10 grid size-10 place-items-center rounded-full border bg-paper font-mono text-xs transition-colors duration-300",
+                      "relative z-10 grid size-10 place-items-center rounded-full border bg-paper font-mono text-xs transition-colors duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]",
                       reached ? "border-sage text-accent-text" : "border-line-strong text-ink-muted",
                     )}
                   >
                     <span
                       className={cn(
-                        "absolute inset-0 rounded-full transition-opacity duration-300",
+                        "absolute inset-0 rounded-full transition-opacity duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]",
                         reached ? "bg-accent-soft opacity-100" : "opacity-0",
                       )}
                     />
@@ -159,7 +169,7 @@ export function HowItWorks() {
 
                 <article
                   className={cn(
-                    "relative overflow-hidden rounded-lg border p-4 transition-[background-color,border-color,box-shadow,translate] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]",
+                    "relative overflow-hidden rounded-lg border p-4 transition-[background-color,border-color,box-shadow,translate] duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]",
                     on
                       ? "translate-x-0 border-line bg-card shadow-card"
                       : "border-line-soft bg-transparent sm:translate-x-2",
@@ -169,14 +179,14 @@ export function HowItWorks() {
                   <span
                     aria-hidden
                     className={cn(
-                      "absolute inset-y-0 left-0 w-[3px] origin-top bg-sage transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]",
-                      on ? "scale-y-100" : "scale-y-0",
+                      "absolute inset-y-0 left-0 w-[3px] origin-top bg-sage transition-transform duration-[900ms] ease-[cubic-bezier(0.16,1,0.3,1)]",
+                      on ? "scale-y-100 delay-150" : "scale-y-0",
                     )}
                   />
                   <div className="flex items-center gap-3">
                     <span
                       className={cn(
-                        "grid size-8 shrink-0 place-items-center rounded-md transition-colors duration-300",
+                        "grid size-8 shrink-0 place-items-center rounded-md transition-colors duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]",
                         on ? "bg-accent-soft text-accent-text" : "bg-subtle text-ink-muted",
                       )}
                     >
