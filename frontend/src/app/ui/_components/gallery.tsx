@@ -193,7 +193,6 @@ export function Gallery() {
           <Button variant="destructive">Delete</Button>
           <Button variant="link">Link</Button>
           <Button disabled>Disabled</Button>
-          <Button className="glow">Accent ring</Button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="xs">xs</Button>
@@ -549,9 +548,6 @@ export function Gallery() {
             <AlertTitle>Couldn&apos;t save</AlertTitle>
             <AlertDescription>Phone number already registered.</AlertDescription>
           </Alert>
-          <div className="rounded-lg p-3 text-sm glass">
-            <code className="font-mono">.glass</code>: translucent surface, blur, 1px border
-          </div>
         </div>
       </Block>
     </div>

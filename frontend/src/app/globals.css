@@ -2,184 +2,234 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* Dark mode = the `.dark` class on <html> (next-themes, attribute="class"). */
+/* Dark mode = the `.dark` class on <html> (next-themes, attribute="class"; it also sets it for "System"). */
 @custom-variant dark (&:is(.dark *));
 
-/* ------------------------------------------------------------------------------------------------
-   Theme "Sage and paper" — the only place raw colour values live. Everything else uses the
-   variables / Tailwind classes below.
+/* ================================================================================================
+   CaseFlow — "Sage and paper", light and dark. The only place raw colour values live.
+   Values and variable names are exactly as in the colour-system guide. Fonts (Newsreader + Inter)
+   are self-hosted with next/font in src/app/layout.tsx, which sets --font-heading / --font-body,
+   so the guide's Google Fonts @import line is not needed here.
+   ================================================================================================ */
 
-   Two ways to name colours (both switch with light/dark):
-   - Semantic (what shadcn components use): bg-background, bg-primary, text-muted-foreground ...
-   - Brand (the names in the Sage and paper guide): bg-paper, bg-pine, bg-mist, text-clay-text ...
-   Proportions to keep it premium: ~50% paper, 18% white, 12% sage mist, 14% pine, 4% sage, 2% clay.
-   Clay is rare (eyebrows, text links, one highlight per screen) and never a main button.
-   Sage is never text. No gradients, no heavy shadows: flat colour and 1px borders.
-   ------------------------------------------------------------------------------------------------ */
-:root,
-.light {
+/* ============ LIGHT (default) ============ */
+:root {
   color-scheme: light;
 
-  /* Brand palette (from the guide) */
+  /* Surfaces */
   --paper: #f7f5f0; /* page background */
-  --white: #ffffff; /* cards only, never the page */
-  --mist: #e6ece7; /* sage mist: light alternate sections */
-  --pine: #1f3a33; /* deep pine: primary, headings, dark sections */
+  --card: #ffffff; /* cards, app panels */
+  --mist: #e6ece7; /* alternate sections, icon tiles */
+  --subtle: #f2f1ec; /* chips, input fill, hover rows */
+
+  /* Brand / actions */
+  --pine: #1f3a33; /* primary button bg, headings */
   --pine-hover: #2b4c43;
-  --sage: #8da596; /* icons, dots, dividers only (2.4:1, never text) */
+
+  /* Accents */
+  --sage: #7e9a8b; /* icons, dots, dividers. NEVER text in light mode */
   --clay: #b4583a; /* fills, dots, large text */
-  --clay-text: #a84f33; /* small clay text (5:1 on paper) */
-  --line: #e3e1da; /* borders and dividers */
+  --clay-text: #a84f33; /* eyebrows, small accent text, links */
+  --clay-tint: #f3e4dc;
+
+  /* Text */
   --ink-heading: #1f3a33;
   --ink-body: #3d4a45;
   --ink-muted: #5f6b66;
+
+  /* Lines */
+  --line: #e3e1da;
+  --line-soft: #eeece6;
+  --line-strong: #cfd6d0;
+
+  /* Status (product UI: queue, alerts) */
   --status-active-bg: #e2ece5;
   --status-active-text: #2f5a45;
   --status-waiting-bg: #f6ebd3;
   --status-waiting-text: #7a5a1e;
-  --status-urgent-bg: #f5ded9;
+  --status-urgent-bg: #f5deda;
   --status-urgent-text: #9a3b2e;
+  --status-done-bg: #ecebe6;
+  --status-done-text: #5f6b66;
+  --status-alert-bg: #f3e4dc;
+  --status-alert-text: #8e4229;
 
-  /* Semantic tokens (shadcn + app) mapped onto the palette */
+  /* Dark sections (footer, feature band): stay dark in both modes */
+  --inverse: #1f3a33;
+  --inverse-raised: #2b4c43;
+  --on-inverse: #f7f5f0;
+  --on-inverse-body: #c3d1c9;
+  --on-inverse-accent: #e8a88f;
+  --on-inverse-line: #36554c;
+
+  /* Effects */
+  --shadow-card: 0 1px 2px rgba(31, 58, 51, 0.04), 0 12px 32px rgba(31, 58, 51, 0.06);
+  --focus-ring: 0 0 0 3px rgba(31, 58, 51, 0.25);
+
+  /* Shape */
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+}
+
+/* ============ DARK ============ */
+.dark,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Surfaces: warm charcoal, barely any green */
+  --paper: #131514;
+  --card: #1a1d1b;
+  --mist: #202421;
+  --subtle: #262a27;
+
+  /* Brand / actions: pine becomes a pale sage button */
+  --pine: #d5e3d9; /* button bg; button text stays var(--paper) */
+  --pine-hover: #c2d6c9;
+
+  /* Accents */
+  --sage: #9dc3ae; /* icons, links; readable as text in dark (9.5:1) */
+  --clay: #d98c6e;
+  --clay-text: #e09b7f;
+  --clay-tint: #30221c;
+
+  /* Text: warm off-white */
+  --ink-heading: #edeae2;
+  --ink-body: #c5c9c3;
+  --ink-muted: #929891;
+
+  /* Lines */
+  --line: #2c302d;
+  --line-soft: #232624;
+  --line-strong: #3c423e;
+
+  /* Status: dark low-colour tints with soft text */
+  --status-active-bg: #1d2a24;
+  --status-active-text: #9dcdb2;
+  --status-waiting-bg: #2b2619;
+  --status-waiting-text: #e0c27f;
+  --status-urgent-bg: #321f1c;
+  --status-urgent-text: #efa396;
+  --status-done-bg: #232624;
+  --status-done-text: #9ba19a;
+  --status-alert-bg: #30221c;
+  --status-alert-text: #e6a88e;
+
+  /* Dark sections: the ONE place green shows as a surface */
+  --inverse: #18231f;
+  --inverse-raised: #1f2d28;
+  --on-inverse: #edeae2;
+  --on-inverse-body: #c2d0c8;
+  --on-inverse-accent: #e09b7f;
+  --on-inverse-line: #2a3a34;
+
+  /* Effects: borders instead of shadows */
+  --shadow-card: 0 0 0 1px #2c302d;
+  --focus-ring: 0 0 0 3px rgba(157, 195, 174, 0.35);
+}
+
+/* ============ shadcn / app tokens, mapped onto the guide's variables ============
+   No new colours here: every value points at a guide variable, so it switches with the theme. */
+:root,
+.dark,
+[data-theme="dark"] {
   --background: var(--paper);
   --foreground: var(--ink-body);
   --heading: var(--ink-heading);
   --surface: var(--mist);
-  --card: var(--white);
   --card-foreground: var(--ink-body);
-  --popover: var(--white);
+  --popover: var(--card);
   --popover-foreground: var(--ink-body);
 
-  --primary: var(--pine);
+  --primary: var(--pine); /* primary button */
   --primary-foreground: var(--paper);
   --primary-hover: var(--pine-hover);
   --secondary: var(--mist);
-  --secondary-foreground: var(--pine);
-  --muted: #eeece5;
+  --secondary-foreground: var(--ink-heading);
+  --muted: var(--subtle);
   --muted-foreground: var(--ink-muted);
-  --accent: #edf0eb; /* hover / selected rows */
-  --accent-foreground: var(--pine);
-  --glow: var(--clay); /* legacy name used by .glow and fx components: now the clay accent */
+  --accent: var(--subtle); /* hover rows, selected menu items */
+  --accent-foreground: var(--ink-heading);
 
-  /* Status pairs: soft background + readable text (product UI only, not marketing decoration) */
+  /* Status pairs used by the app (soft background + readable text) */
   --success: var(--status-active-bg);
   --success-foreground: var(--status-active-text);
   --warning: var(--status-waiting-bg);
   --warning-foreground: var(--status-waiting-text);
   --alert: var(--status-urgent-bg); /* allergies, critical flags */
   --alert-foreground: var(--status-urgent-text);
-  --destructive: var(--status-urgent-text); /* delete buttons: white text 6.9:1 */
+  --destructive: var(--status-urgent-text); /* delete buttons */
 
   --border: var(--line);
-  --input: var(--line);
+  --input: var(--line-strong);
   --ring: var(--pine);
 
-  /* Charts: pine, clay, sage, ochre, slate (distinct hues from the same earthy family) */
-  --chart-1: #1f3a33;
-  --chart-2: #b4583a;
-  --chart-3: #7f9a8b;
-  --chart-4: #b8892e;
-  --chart-5: #5b7da0;
+  /* Charts: five guide colours with distinct hue or lightness */
+  --chart-1: var(--pine);
+  --chart-2: var(--clay);
+  --chart-3: var(--status-waiting-text);
+  --chart-4: var(--sage);
+  --chart-5: var(--ink-muted);
 
   --sidebar: var(--paper);
   --sidebar-foreground: var(--ink-body);
   --sidebar-primary: var(--pine);
   --sidebar-primary-foreground: var(--paper);
-  --sidebar-accent: var(--mist);
-  --sidebar-accent-foreground: var(--pine);
+  --sidebar-accent: var(--subtle);
+  --sidebar-accent-foreground: var(--ink-heading);
   --sidebar-border: var(--line);
   --sidebar-ring: var(--pine);
 
-  --radius: 0.75rem;
-  --shadow-tint: 31 58 51; /* rgb of pine, for the (deliberately faint) shadow scale */
-}
-
-/* Dark: the guide's "on dark pine" rules (paper headings, #C3D1C9 body, #E8A88F clay). */
-.dark {
-  color-scheme: dark;
-
-  --paper: #14211d; /* page background at night: deeper than pine */
-  --white: #1c302a; /* cards */
-  --mist: #1a2b25;
-  --pine: #f7f5f0; /* buttons flip to paper with pine text */
-  --pine-hover: #e6ece7;
-  --sage: #8da596;
-  --clay: #e8a88f;
-  --clay-text: #e8a88f;
-  --line: rgb(247 245 240 / 0.12);
-  --ink-heading: #f7f5f0;
-  --ink-body: #c3d1c9;
-  --ink-muted: #93a69c;
-  --status-active-bg: #1f3a2c;
-  --status-active-text: #a9d1b8;
-  --status-waiting-bg: #3a3020;
-  --status-waiting-text: #e8c98a;
-  --status-urgent-bg: #3e2622;
-  --status-urgent-text: #f2b8ac;
-
-  --background: var(--paper);
-  --foreground: var(--ink-body);
-  --heading: var(--ink-heading);
-  --surface: var(--mist);
-  --card: var(--white);
-  --card-foreground: var(--ink-body);
-  --popover: #213a33;
-  --popover-foreground: var(--ink-body);
-
-  --primary: var(--pine);
-  --primary-foreground: #1f3a33;
-  --primary-hover: var(--pine-hover);
-  --secondary: #24403a;
-  --secondary-foreground: var(--ink-heading);
-  --muted: #1e332d;
-  --muted-foreground: var(--ink-muted);
-  --accent: #24403a;
-  --accent-foreground: var(--ink-heading);
-  --glow: var(--clay);
-
-  --success: var(--status-active-bg);
-  --success-foreground: var(--status-active-text);
-  --warning: var(--status-waiting-bg);
-  --warning-foreground: var(--status-waiting-text);
-  --alert: var(--status-urgent-bg);
-  --alert-foreground: var(--status-urgent-text);
-  --destructive: #e07a66;
-
-  --border: var(--line);
-  --input: rgb(247 245 240 / 0.16);
-  --ring: var(--ink-body);
-
-  --chart-1: #9dc3b0;
-  --chart-2: #e8a88f;
-  --chart-3: #6fa58c;
-  --chart-4: #e2c27a;
-  --chart-5: #93b4d6;
-
-  --sidebar: var(--paper);
-  --sidebar-foreground: var(--ink-body);
-  --sidebar-primary: var(--pine);
-  --sidebar-primary-foreground: #1f3a33;
-  --sidebar-accent: #24403a;
-  --sidebar-accent-foreground: var(--ink-heading);
-  --sidebar-border: var(--line);
-  --sidebar-ring: var(--ink-body);
-
-  --shadow-tint: 0 0 0;
+  --radius: var(--radius-md);
 }
 
 @theme inline {
-  /* Fonts: the CSS variables are set by next/font in src/app/layout.tsx. */
-  --font-sans: var(--font-sans);
-  --font-display: var(--font-display);
+  /* Fonts (next/font sets --font-body, --font-heading, --font-mono on <html>) */
+  --font-sans: var(--font-body);
+  --font-display: var(--font-heading);
+  --font-heading: var(--font-heading);
   --font-mono: var(--font-mono);
-  --font-heading: var(--font-sans);
 
-  /* Semantic colours */
+  /* Guide names as Tailwind colours: bg-paper, text-ink-heading, border-line, bg-inverse ... */
+  --color-paper: var(--paper);
+  --color-card: var(--card);
+  --color-mist: var(--mist);
+  --color-subtle: var(--subtle);
+  --color-pine: var(--pine);
+  --color-pine-hover: var(--pine-hover);
+  --color-sage: var(--sage);
+  --color-clay: var(--clay);
+  --color-clay-text: var(--clay-text);
+  --color-clay-tint: var(--clay-tint);
+  --color-ink-heading: var(--ink-heading);
+  --color-ink-body: var(--ink-body);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-line-strong: var(--line-strong);
+  --color-status-active-bg: var(--status-active-bg);
+  --color-status-active-text: var(--status-active-text);
+  --color-status-waiting-bg: var(--status-waiting-bg);
+  --color-status-waiting-text: var(--status-waiting-text);
+  --color-status-urgent-bg: var(--status-urgent-bg);
+  --color-status-urgent-text: var(--status-urgent-text);
+  --color-status-done-bg: var(--status-done-bg);
+  --color-status-done-text: var(--status-done-text);
+  --color-status-alert-bg: var(--status-alert-bg);
+  --color-status-alert-text: var(--status-alert-text);
+  --color-inverse: var(--inverse);
+  --color-inverse-raised: var(--inverse-raised);
+  --color-on-inverse: var(--on-inverse);
+  --color-on-inverse-body: var(--on-inverse-body);
+  --color-on-inverse-accent: var(--on-inverse-accent);
+  --color-on-inverse-line: var(--on-inverse-line);
+
+  /* Semantic names (used by shadcn components) */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-heading: var(--heading);
   --color-surface: var(--surface);
-  --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
@@ -192,7 +242,6 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
-  --color-glow: var(--glow);
   --color-alert: var(--alert);
   --color-alert-foreground: var(--alert-foreground);
   --color-destructive: var(--destructive);
@@ -217,44 +266,28 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  /* Brand names from the Sage and paper guide (bg-paper, bg-pine, text-clay-text, border-line ...) */
-  --color-paper: var(--paper);
-  --color-mist: var(--mist);
-  --color-pine: var(--pine);
-  --color-pine-hover: var(--pine-hover);
-  --color-sage: var(--sage);
-  --color-clay: var(--clay);
-  --color-clay-text: var(--clay-text);
-  --color-line: var(--line);
-  --color-ink-heading: var(--ink-heading);
-  --color-ink-body: var(--ink-body);
-  --color-ink-muted: var(--ink-muted);
-  --color-status-active-bg: var(--status-active-bg);
-  --color-status-active-text: var(--status-active-text);
-  --color-status-waiting-bg: var(--status-waiting-bg);
-  --color-status-waiting-text: var(--status-waiting-text);
-  --color-status-urgent-bg: var(--status-urgent-bg);
-  --color-status-urgent-text: var(--status-urgent-text);
+  /* Radius: the guide's shape scale (sm 8, md 14, lg 20, pill); larger steps continue it */
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
+  --radius-2xl: 28px;
+  --radius-3xl: 32px;
+  --radius-4xl: 40px;
+  --radius-pill: 999px;
 
-  /* Radius scale (base --radius = 0.75rem) */
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  /* Shadows: the guide allows only --shadow-card (a thin border in dark mode). Small UI shadows are
+     off so controls stay flat with 1px borders. */
+  --shadow-2xs: none;
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: var(--shadow-card);
+  --shadow-lg: var(--shadow-card);
+  --shadow-xl: var(--shadow-card);
+  --shadow-card: var(--shadow-card);
 
-  /* Faint pine-tinted shadows. Rule: no heavy shadows; the soft card shadow (lg/xl) is for product
-     screenshots only. */
-  --shadow-2xs: 0 1px 1px 0 rgb(var(--shadow-tint) / 0.03);
-  --shadow-xs: 0 1px 2px 0 rgb(var(--shadow-tint) / 0.04);
-  --shadow-sm: 0 1px 2px 0 rgb(var(--shadow-tint) / 0.05);
-  --shadow-md: 0 2px 6px -1px rgb(var(--shadow-tint) / 0.06);
-  --shadow-lg: 0 16px 40px -20px rgb(var(--shadow-tint) / 0.18);
-  --shadow-xl: 0 30px 60px -30px rgb(var(--shadow-tint) / 0.22);
-
-  /* Decorative animation used by <AuroraBackground> (collapsed by the reduced-motion rule below) */
+  /* Decorative animation used by <AuroraBackground> (off-brand for this theme; collapsed by the
+     reduced-motion rule below) */
   --animate-aurora: aurora 22s ease-in-out infinite alternate;
   @keyframes aurora {
     from {
@@ -266,23 +299,7 @@
   }
 }
 
-/* Glass: translucent surface + backdrop blur + 1px border (sticky headers over content) */
-@utility glass {
-  background: color-mix(in oklab, var(--background) 78%, transparent);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  backdrop-filter: blur(14px) saturate(1.2);
-  border: 1px solid var(--border);
-}
-
-/* Glow: kept for compatibility, now a quiet clay hairline ring (the theme avoids halos). */
-@utility glow {
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--clay) 45%, transparent);
-}
-
-@utility glow-text {
-  text-shadow: none;
-}
-
+/* ============ BASE (from the guide) ============ */
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -291,16 +308,42 @@
     @apply font-sans;
   }
   body {
-    @apply bg-background text-foreground antialiased;
+    background: var(--paper);
+    color: var(--ink-body);
+    font-family: var(--font-body), system-ui, sans-serif;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
   }
-  /* Headings use deep pine (paper in dark mode); body text stays the softer ink. */
   h1,
   h2,
-  h3,
+  h3 {
+    font-family: var(--font-heading), Georgia, serif;
+    font-weight: 400;
+    color: var(--ink-heading);
+  }
   h4,
   h5,
   h6 {
-    color: var(--heading);
+    color: var(--ink-heading);
+  }
+  a {
+    color: var(--ink-heading);
+  }
+  a:hover {
+    color: var(--clay-text);
+  }
+  :focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+  ::selection {
+    background: var(--mist);
+    color: var(--ink-heading);
+  }
+  /* Photos and illustrations: no glare in dark mode */
+  .dark img,
+  .dark video {
+    filter: brightness(0.92);
   }
   /* Vitals, IDs and codes should line up in columns */
   .tabular {

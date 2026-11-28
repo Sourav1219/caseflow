@@ -34,7 +34,7 @@ export function Showcase() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur">
+      <header className="sticky top-0 z-40 border-b bg-background">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4">
           <span className="font-display text-2xl">CaseFlow</span>
           <Badge variant="secondary" className="font-mono">

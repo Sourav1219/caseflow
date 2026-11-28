@@ -13,7 +13,7 @@ export function AuroraBackground({ className, children }: { className?: string; 
     <div className={cn("relative isolate overflow-hidden", className)}>
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
         <div className="absolute -top-1/3 -left-1/4 size-[60%] animate-aurora rounded-full bg-primary/25 blur-3xl motion-reduce:animate-none" />
-        <div className="absolute top-0 -right-1/4 size-[55%] animate-aurora rounded-full bg-glow/25 blur-3xl [animation-delay:-8s] motion-reduce:animate-none" />
+        <div className="absolute top-0 -right-1/4 size-[55%] animate-aurora rounded-full bg-clay/20 blur-3xl [animation-delay:-8s] motion-reduce:animate-none" />
         <div className="absolute -bottom-1/3 left-1/4 size-[50%] animate-aurora rounded-full bg-chart-2/20 blur-3xl [animation-delay:-15s] motion-reduce:animate-none" />
       </div>
       {children}

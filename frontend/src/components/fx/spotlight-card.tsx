@@ -3,7 +3,7 @@
 /**
  * SpotlightCard: a card with a soft accent glow that follows the pointer.
  * Source pattern: Aceternity UI "Card Spotlight" — https://ui.aceternity.com/components/card-spotlight
- * Adapted: TypeScript, glow colour comes from the theme (--glow), pointer tracking is skipped
+ * Adapted: TypeScript, glow colour comes from the theme (--clay), pointer tracking is skipped
  * when reduced motion is on (a fixed soft glow shows on hover instead).
  */
 import { useReducedMotion } from "motion/react";
@@ -39,7 +39,7 @@ export function SpotlightCard({ className, children, onPointerMove, ...props }: 
         className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
         style={{
           background:
-            "radial-gradient(320px circle at var(--spot-x, 50%) var(--spot-y, 0%), color-mix(in oklab, var(--glow) 22%, transparent), transparent 70%)",
+            "radial-gradient(320px circle at var(--spot-x, 50%) var(--spot-y, 0%), color-mix(in oklab, var(--clay) 16%, transparent), transparent 70%)",
         }}
       />
       <div className="relative">{children}</div>

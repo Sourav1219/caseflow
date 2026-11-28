@@ -3,7 +3,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 
-import { AuroraBackground } from "@/components/fx/aurora-background";
 import { BlurFade } from "@/components/fx/blur-fade";
 import { CountUp } from "@/components/fx/count-up";
 import { SpotlightCard } from "@/components/fx/spotlight-card";
@@ -99,18 +98,18 @@ export function MotionDemo() {
 
       <h3 className="pt-2 font-display text-2xl">fx components</h3>
       <div className="grid gap-4 lg:grid-cols-2">
-        <AuroraBackground className="rounded-xl border bg-card">
+        <div className="rounded-xl border bg-mist">
           <div className="flex min-h-48 flex-col items-center justify-center gap-2 p-6 text-center">
             <BlurFade>
-              <p className="font-display text-4xl">Aurora + BlurFade</p>
+              <p className="font-display text-4xl">BlurFade</p>
             </BlurFade>
             <BlurFade delay={0.15}>
               <p className="text-sm text-muted-foreground">
-                Public pages only. Theme colours, no hard-coded values.
+                Flat sage mist panel: no gradients or glows in this theme.
               </p>
             </BlurFade>
           </div>
-        </AuroraBackground>
+        </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <SpotlightCard className="p-5">
             <p className="text-sm text-muted-foreground">Patients seen</p>

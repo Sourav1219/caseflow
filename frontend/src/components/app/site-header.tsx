@@ -11,7 +11,7 @@ export interface NavLink {
 /** Minimal top bar shared by the placeholder layouts. Real navigation arrives with each section. */
 export function SiteHeader({ links, tag }: { links: NavLink[]; tag?: string }) {
   return (
-    <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur">
+    <header className="sticky top-0 z-40 border-b bg-background">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4">
         <Link href="/" className="flex items-baseline gap-2">
           <span className="font-display text-2xl">CaseFlow</span>

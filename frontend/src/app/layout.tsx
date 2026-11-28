@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
-import { Instrument_Serif, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { Inter, JetBrains_Mono, Newsreader } from "next/font/google";
 
 import { Providers } from "@/components/app/providers";
 
 import "./globals.css";
 
-const sans = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
-const display = Instrument_Serif({
+// Fonts from the Sage and paper guide: Newsreader (headings) + Inter (body). Self-hosted by next/font.
+const body = Inter({ subsets: ["latin"], variable: "--font-body", display: "swap" });
+const heading = Newsreader({
   subsets: ["latin"],
-  weight: "400",
+  axes: ["opsz"],
   style: ["normal", "italic"],
-  variable: "--font-display",
+  variable: "--font-heading",
   display: "swap",
 });
 const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap" });
@@ -26,7 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="en-IN"
       suppressHydrationWarning
-      className={`${sans.variable} ${display.variable} ${mono.variable}`}
+      className={`${body.variable} ${heading.variable} ${mono.variable}`}
     >
       <body className="min-h-dvh">
         <Providers>{children}</Providers>

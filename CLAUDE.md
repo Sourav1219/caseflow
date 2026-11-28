@@ -33,36 +33,38 @@ Django (BACKEND_URL, default http://localhost:8000) so auth cookies stay first-p
 - ADMIN: staff, clinic settings, analytics, audit log.
 Every permission is enforced in Django on every request; the frontend only hides UI.
 
-## Theme "Sage and paper"
-Single source of truth: `frontend/src/app/globals.css` (`:root` = light, `.dark` = dark). To change any
-colour, edit ONLY that file; never write a hex/rgb value or a Tailwind palette class (`bg-teal-500`)
-anywhere else. `/ui` (dev only) shows every token in both themes; check it after any change.
-- Light: paper #F7F5F0 page (`bg-paper` / `bg-background`) · white #FFFFFF for cards only, never the
-  page (`bg-card`) · sage mist #E6ECE7 alternate sections (`bg-mist` / `bg-surface`) · deep pine #1F3A33
-  primary, headings and dark sections (`bg-pine` / `bg-primary`, hover #2B4C43) · body text #3D4A45 ·
-  muted text #5F6B66 · borders #E3E1DA (`border-line`).
-- Clay #B4583A (fills, dots, large text) and clay text #A84F33 (small text, `text-clay-text`): rare,
-  for eyebrow labels, text links and one highlight per screen. Never a main button.
-- Sage #8DA596 is never text (2.4:1): icons, dots, dividers only.
-- Proportions: ~50% paper, 18% white, 12% sage mist, 14% pine, 4% sage, 2% clay.
-- Dark: deep pine night (page #14211D, cards #1C302A), headings paper #F7F5F0, body #C3D1C9, clay
-  #E8A88F; primary buttons flip to paper with pine text.
-- Status pairs (product UI only, never marketing decoration), soft background + readable text:
-  active `bg-success text-success-foreground` (#E2ECE5 / #2F5A45), waiting `bg-warning
-  text-warning-foreground` (#F6EBD3 / #7A5A1E), urgent/allergy `bg-alert text-alert-foreground`
-  (#F5DEDA / #9A3B2E). Delete buttons use `destructive` (#9A3B2E). Status never by colour alone: add an
-  icon or text label.
-- Charts `--chart-1..5`: pine, clay, sage, ochre, slate (distinct hues; never shades of one hue).
-- No gradients, glows or heavy shadows: flat colour and 1px borders; the soft card shadow
-  (`shadow-lg`/`shadow-xl`) only on product screenshots. `.glow` is now a quiet clay hairline ring;
-  the fx AuroraBackground/SpotlightCard are off-brand for this theme unless restyled.
-- Both naming systems work and switch with the theme: semantic (`bg-primary`, `text-muted-foreground`,
-  used by shadcn) and the guide's brand names (`bg-paper`, `bg-pine`, `bg-mist`, `text-clay-text`,
-  `text-ink-heading`, `bg-status-active-bg` ...). Prefer semantic names in app code.
-- Contrast: text on filled colours >= 4.5:1, chart fills >= 3:1 (check before adding a colour).
-Fonts (unchanged for now): Plus Jakarta Sans (UI, `font-sans`), Instrument Serif (display headlines,
-`font-display`), JetBrains Mono (IDs, vitals, `font-mono`). The Sage and paper guide suggests Newsreader
-(headings) + Inter (body); switching is pending a decision.
+## Theme "Sage and paper" (light + dark)
+Single source of truth: `frontend/src/app/globals.css`. Values and variable names are exactly those of
+the Sage and paper colour-system guide; don't invent extra colours and never write a hex/rgb value or a
+Tailwind palette class (`bg-white`, `gray-*`, `blue-*`) anywhere else. `/ui` (dev only) shows every token
+in both themes; check it after any change.
+- Light: paper #F7F5F0 page · card #FFFFFF · mist #E6ECE7 alternate sections · subtle #F2F1EC chips,
+  input fill, hover rows · pine #1F3A33 primary buttons and headings (hover #2B4C43) · body #3D4A45 ·
+  muted #5F6B66 · lines #E3E1DA / soft #EEECE6 / strong #CFD6D0 (inputs).
+- Dark: warm charcoal, not green: paper #131514 · card #1A1D1B · mist #202421 · subtle #262A27 ·
+  pine becomes a pale sage button #D5E3D9 with paper-coloured text · headings #EDEAE2 · body #C5C9C3.
+- Clay (light #B4583A fills / #A84F33 small text; dark #D98C6E / #E09B7F) is rare: eyebrows, text links,
+  one highlight per screen. Never a main button.
+- Sage (light #7E9A8B) is never text in light mode; in dark (#9DC3AE) it may be used for links and icons.
+- Dark sections and footers use `bg-inverse` + `text-on-inverse` / `text-on-inverse-body` /
+  `border-on-inverse-line`, NEVER `bg-pine` (pine turns pale in dark mode). Buttons inside them:
+  `bg-on-inverse text-inverse`.
+- Status pairs, product UI only: `bg-status-{active,waiting,urgent,done,alert}-bg` with the matching
+  `-text`. App aliases: `bg-success text-success-foreground` (active), `bg-warning ...` (waiting),
+  `bg-alert text-alert-foreground` (urgent: allergies, critical flags). Status never by colour alone:
+  add an icon or a text label.
+- Charts `--chart-1..5` = pine, clay, waiting-text ochre, sage, muted ink.
+- Shape: radius sm 8px, md 14px, lg 20px, pill 999px. Shadows: only `shadow-card` (`--shadow-card`,
+  becomes a 1px border in dark mode); small UI shadows are off. Focus uses `--focus-ring`.
+- No gradients, glows or glass effects (the old `.glass`/`.glow` utilities are gone): flat colour and
+  1px borders. Photos get `brightness(.92)` in dark mode. The fx AuroraBackground/SpotlightCard are
+  off-brand for this theme unless restyled.
+- Both naming systems switch with the theme: the guide's names (`bg-paper`, `bg-pine`, `text-ink-heading`,
+  `text-clay-text`, `border-line` ...) and shadcn's semantic names (`bg-primary`, `bg-background`,
+  `text-muted-foreground` ...), which are mapped onto the guide variables.
+- Contrast: every guide pair passes WCAG AA (normal text >= 4.5:1).
+Fonts: Newsreader (headings, `font-display`, h1-h3 by default), Inter (body/UI, `font-sans`),
+JetBrains Mono (IDs, vitals, `font-mono`). All self-hosted with next/font in `src/app/layout.tsx`.
 
 ## Motion rule
 Heavy animation only on public pages (landing, about, login). Inside the app: subtle, 150–300 ms,
@@ -86,6 +88,6 @@ Patient ID format: PCT-YYYY-NNNN (e.g. PCT-2026-0042), generated by the backend.
 - Phase 2: models + migrations for accounts (DoctorProfile), clinic, patients, appointments, cases, prescriptions, documents, audit; Unfold admin for all; seed_demo (--reset); 15 tests; Mermaid ERD in backend/docs/erd.md. Unfinished: nothing (no API views yet, AuditLog not written to yet).
 - Phase 3: cookie-JWT auth (login/refresh/logout/me/change-password, CSRF, login throttle), role permissions, DRF API for all apps with filters/pagination, audit mixin, Swagger at /api/docs/, uniform errors; check-in creates draft visit; 95 tests. Fixed Next.js rewrite dropping trailing slashes. Unfinished: Next.js passes a client-sent X-Forwarded-For through unchanged, so in dev the audit IP/throttle can be spoofed; fix by overwriting it in proxy.ts (Phase 6) and verify on Vercel/Render.
 - Phase 4: frontend foundation: all packages, shadcn (radix) + Theme A light/dark in globals.css, 3 fonts, motion system + reduced-motion hook, Lenis/GSAP setup, api.ts (CSRF, refresh-once, ApiError), generated API types, React Query, route groups with placeholder pages, 4 fx components, /ui showcase (dev only), ESLint/Prettier. Unfinished: no Skiper UI / Vengeance UI components yet; frontend has no automated tests yet; the landing page health check moved from / to the (marketing) placeholder.
-- Palette change (after Phase 4): Theme A "Clinical calm" replaced by "Sage and paper" (paper, deep pine, sage, clay; dark = deep pine night) in globals.css, /ui, toasts, form errors. Unfinished: fonts still Plus Jakarta Sans + Instrument Serif (guide suggests Newsreader + Inter); fx Aurora/Spotlight not restyled.
+- Palette change (after Phase 4): replaced Theme A with the full "Sage and paper" colour system (light: paper/pine/clay; dark: warm charcoal with pale sage buttons) exactly as in the guide, fonts switched to Newsreader + Inter, glass/glow removed, overlays use --inverse. Unfinished: fx Aurora/Spotlight not restyled.
 
 After finishing each phase, append one line to the Progress log: phase number, what was built, anything left unfinished. Keep CLAUDE.md and AGENTS.md identical.
