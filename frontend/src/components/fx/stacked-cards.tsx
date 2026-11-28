@@ -8,9 +8,10 @@
  * surfaces (card + hairline + shadow-card), no own Lenis wrapper (the marketing layout's
  * LenisProvider already handles smooth scroll), typed MotionValue, plain list for reduced motion.
  */
-import { motion, useReducedMotion, useScroll, useTransform, type MotionValue } from "motion/react";
+import { motion, useScroll, useTransform, type MotionValue } from "motion/react";
 import { useRef, type ReactNode } from "react";
 
+import { usePrefersReducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export interface StackedCardItem {
@@ -51,12 +52,13 @@ function StackedCard({
 
 export function StackedCards({ items, cardClassName }: { items: StackedCardItem[]; cardClassName?: string }) {
   const container = useRef<HTMLDivElement>(null);
-  const reduced = useReducedMotion() ?? false;
+  const reduced = usePrefersReducedMotion();
   const { scrollYProgress } = useScroll({ target: container, offset: ["start start", "end end"] });
 
+  // The scroll ref must stay attached in both branches: useScroll throws if its target never mounts.
   if (reduced) {
     return (
-      <div className="mx-auto grid max-w-3xl gap-6 px-4">
+      <div ref={container} className="mx-auto grid max-w-3xl gap-6 px-4">
         {items.map((item) => (
           <div
             key={item.id}

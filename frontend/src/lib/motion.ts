@@ -13,6 +13,8 @@
  */
 import { useReducedMotion, type Transition, type Variants } from "motion/react";
 
+import { useMounted } from "@/hooks/use-mounted";
+
 /** Durations in seconds. */
 export const duration = {
   fast: 0.15,
@@ -101,6 +103,18 @@ const reducedPresets = Object.fromEntries(
  * `reduced` is true when the OS asks for reduced motion; `variants` is then opacity-only.
  */
 export function useReducedMotionSafe(): { reduced: boolean; variants: MotionPresets } {
-  const reduced = useReducedMotion() ?? false;
+  const reduced = usePrefersReducedMotion();
   return { reduced, variants: reduced ? reducedPresets : motionPresets };
+}
+
+/**
+ * True when the user prefers reduced motion, but only after hydration. The server can't know the
+ * setting, so the first client render must match the server's (animated) markup; switching after
+ * mount avoids hydration mismatches. Use this instead of motion's useReducedMotion in components
+ * that render different markup for reduced motion.
+ */
+export function usePrefersReducedMotion(): boolean {
+  const prefers = useReducedMotion() ?? false;
+  const mounted = useMounted();
+  return mounted && prefers;
 }

@@ -7,8 +7,9 @@
  * Skiper UI required by its licence). Adapted: TypeScript props, `motion/react` instead of
  * framer-motion, screen readers hear the text once, plain text when reduced motion is on.
  */
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
 
+import { usePrefersReducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 const STAGGER = 0.025;
@@ -21,7 +22,7 @@ export interface TextRollProps {
 }
 
 export function TextRoll({ children, className, center = false }: TextRollProps) {
-  const reduced = useReducedMotion() ?? false;
+  const reduced = usePrefersReducedMotion();
   if (reduced) return <span className={className}>{children}</span>;
 
   const letters = children.split("");

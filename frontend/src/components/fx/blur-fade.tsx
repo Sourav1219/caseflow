@@ -5,10 +5,10 @@
  * Source pattern: Magic UI "Blur Fade" — https://magicui.design/docs/components/blur-fade
  * Adapted: TypeScript, theme-agnostic (no colours), opacity-only when reduced motion is on.
  */
-import { motion, useInView, useReducedMotion, type Variants } from "motion/react";
+import { motion, useInView, type Variants } from "motion/react";
 import { useRef, type ReactNode } from "react";
 
-import { duration, ease } from "@/lib/motion";
+import { duration, ease, usePrefersReducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export interface BlurFadeProps {
@@ -33,7 +33,7 @@ export function BlurFade({
 }: BlurFadeProps) {
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true, margin: "-60px" });
-  const reduced = useReducedMotion() ?? false;
+  const reduced = usePrefersReducedMotion();
 
   const variants: Variants = reduced
     ? { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { duration: duration.fast } } }

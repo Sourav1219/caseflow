@@ -6,13 +6,13 @@ import { useTheme } from "next-themes";
 import { ThemeToggle } from "@/components/app/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { useMounted } from "@/hooks/use-mounted";
 
 import { Swatches, TypeScale } from "./foundations";
 import { Gallery } from "./gallery";
 import { GalleryExtra } from "./gallery-extra";
 import { MotionDemo } from "./motion-demo";
+import { ConsultationScene, FrontDeskScene, TodayScene } from "./scenes";
 
 const THEMES = [
   { value: "light", label: "Light", icon: SunIcon },
@@ -20,10 +20,26 @@ const THEMES = [
   { value: "system", label: "System", icon: MonitorIcon },
 ] as const;
 
-function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
+function Section({
+  id,
+  eyebrow,
+  title,
+  description,
+  children,
+}: {
+  id: string;
+  eyebrow?: string;
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+}) {
   return (
-    <section id={id} className="scroll-mt-20 space-y-4">
-      <h2 className="font-display text-3xl">{title}</h2>
+    <section id={id} className="scroll-mt-24 space-y-6">
+      <div className="max-w-2xl space-y-2">
+        {eyebrow && <p className="text-sm font-medium text-clay-text">{eyebrow}</p>}
+        <h2 className="font-display text-4xl leading-tight text-ink-heading">{title}</h2>
+        {description && <p className="text-ink-muted">{description}</p>}
+      </div>
       {children}
     </section>
   );
@@ -41,10 +57,12 @@ export function Showcase() {
           <Badge className="font-mono">/ui · dev only</Badge>
           <nav className="hidden flex-1 gap-1 md:flex">
             {[
-              ["colors", "Colours"],
-              ["type", "Type"],
-              ["components", "Components"],
+              ["today", "Overview"],
+              ["front-desk", "Front desk"],
+              ["consultation", "Consultation"],
+              ["foundations", "Foundations"],
               ["motion", "Motion"],
+              ["catalog", "Catalogue"],
             ].map(([id, label]) => (
               <Button key={id} asChild variant="ghost" size="sm">
                 <a href={`#${id}`}>{label}</a>
@@ -77,31 +95,77 @@ export function Showcase() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl space-y-14 px-4 py-10">
-        <div className="space-y-2">
-          <h1 className="font-display text-6xl">Sage and paper</h1>
-          <p className="max-w-2xl text-muted-foreground">
-            Theme reference: switch Light / Dark above and check every block in both. Colours come only from
-            CSS variables in <code className="font-mono text-sm">globals.css</code>.
-          </p>
+      <main className="mx-auto max-w-7xl space-y-24 px-4 pt-14 pb-24">
+        <div className="grid items-end gap-8 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+          <div className="space-y-4">
+            <p className="text-sm font-medium text-clay-text">CaseFlow interface · development reference</p>
+            <h1 className="font-display text-6xl leading-[1.02] text-ink-heading md:text-7xl">
+              Calm screens for <em>busy</em> clinics.
+            </h1>
+            <p className="max-w-xl text-lg text-ink-muted">
+              Every component in the Sage and paper theme, shown the way CaseFlow uses it. Switch Light and
+              Dark above; all colours come from <code className="font-mono text-base">globals.css</code>.
+            </p>
+          </div>
+          <dl className="grid grid-cols-3 gap-4 border-l border-line pl-6">
+            {[
+              ["40+", "components"],
+              ["2", "themes"],
+              ["5", "animated pieces"],
+            ].map(([n, label]) => (
+              <div key={label}>
+                <dt className="sr-only">{label}</dt>
+                <dd className="font-display text-4xl text-ink-heading">{n}</dd>
+                <dd className="text-sm text-ink-muted">{label}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
 
-        <Section id="colors" title="Colours">
-          <Swatches />
+        <Section
+          id="today"
+          eyebrow="Overview"
+          title="The day at a glance"
+          description="Stat cards with rolling numbers and a week chart. Sample data."
+        >
+          <TodayScene />
         </Section>
-        <Separator />
-        <Section id="type" title="Type scale">
+
+        <Section
+          id="front-desk"
+          eyebrow="Reception"
+          title="Front desk"
+          description="Queue rows with status badges and actions, and a check-in form with floating labels, choice chips and a morphing button."
+        >
+          <FrontDeskScene />
+        </Section>
+
+        <Section
+          id="consultation"
+          eyebrow="Doctor"
+          title="Consultation"
+          description="Patient header with the allergy alert, sliding tabs, symptom chips, vitals, a drug picker, and a confirmed completion."
+        >
+          <ConsultationScene />
+        </Section>
+
+        <Section id="foundations" eyebrow="Foundations" title="Colour and type">
+          <Swatches />
           <TypeScale />
         </Section>
-        <Separator />
-        <Section id="components" title="Components">
-          <Gallery />
-          <h3 className="pt-6 font-display text-2xl">Added in the component upgrade</h3>
-          <GalleryExtra />
-        </Section>
-        <Separator />
-        <Section id="motion" title="Motion">
+
+        <Section id="motion" eyebrow="Motion" title="Movement, kept quiet">
           <MotionDemo />
+        </Section>
+
+        <Section
+          id="catalog"
+          eyebrow="Reference"
+          title="Component catalogue"
+          description="Every component on its own, for building new screens."
+        >
+          <Gallery />
+          <GalleryExtra />
         </Section>
       </main>
     </>
