@@ -298,18 +298,6 @@
   --shadow-lg: var(--shadow-card);
   --shadow-xl: var(--shadow-card);
   --shadow-card: var(--shadow-card);
-
-  /* Decorative animation used by <AuroraBackground> (off-brand for this theme; collapsed by the
-     reduced-motion rule below) */
-  --animate-aurora: aurora 22s ease-in-out infinite alternate;
-  @keyframes aurora {
-    from {
-      transform: translate3d(-6%, -4%, 0) scale(1);
-    }
-    to {
-      transform: translate3d(8%, 6%, 0) scale(1.15);
-    }
-  }
 }
 
 /* ============ BASE (from the guide) ============ */

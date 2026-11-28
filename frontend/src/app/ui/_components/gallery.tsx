@@ -4,9 +4,14 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { format } from "date-fns";
 import {
   AlertTriangleIcon,
+  ArrowRightIcon,
+  BellIcon,
   CheckIcon,
   CircleAlertIcon,
+  CircleCheckIcon,
+  ClockIcon,
   InfoIcon,
+  PlusIcon,
   SettingsIcon,
   UserIcon,
 } from "lucide-react";
@@ -84,6 +89,7 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Slider } from "@/components/ui/slider";
+import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import {
   Table,
@@ -187,42 +193,63 @@ export function Gallery() {
       <Block title="Button">
         <div className="flex flex-wrap gap-2">
           <Button>Primary</Button>
-          <Button variant="secondary">Secondary</Button>
           <Button variant="outline">Outline</Button>
+          <Button variant="secondary">Secondary</Button>
           <Button variant="ghost">Ghost</Button>
           <Button variant="destructive">Delete</Button>
-          <Button variant="link">Link</Button>
+          <Button variant="link">Text link</Button>
           <Button disabled>Disabled</Button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="xs">xs</Button>
-          <Button size="sm">sm</Button>
-          <Button>default</Button>
-          <Button size="lg">lg</Button>
-          <Button size="icon" aria-label="Settings">
+          <Button size="sm">Small</Button>
+          <Button>Default</Button>
+          <Button size="lg">Large</Button>
+          <Button size="icon" variant="outline" aria-label="Settings">
             <SettingsIcon />
           </Button>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button>
+            <PlusIcon data-icon="inline-start" /> New patient
+          </Button>
+          <Button variant="outline">
+            Next step <ArrowRightIcon data-icon="inline-end" />
+          </Button>
+          <Button disabled>
+            <Spinner /> Saving…
+          </Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 rounded-md bg-inverse p-4">
+          <span className="mr-auto text-sm text-on-inverse-body">On a dark section:</span>
+          <Button variant="inverse">Book a demo</Button>
+        </div>
       </Block>
 
-      <Block title="Badge · allergy alert">
+      <Block title="Badge · status · allergy alert">
         <div className="flex flex-wrap gap-2">
-          <Badge>Default</Badge>
+          <Badge>Chip</Badge>
           <Badge variant="secondary">Secondary</Badge>
           <Badge variant="outline">Outline</Badge>
-          <Badge variant="destructive">Destructive</Badge>
-          <Badge className="bg-success text-success-foreground">Completed</Badge>
-          <Badge className="bg-warning text-warning-foreground">Waiting</Badge>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Badge className="gap-1 bg-alert text-alert-foreground">
-            <AlertTriangleIcon className="size-3" /> Allergy: Penicillin · Severe
+          <Badge variant="success">
+            <CheckIcon /> Completed
           </Badge>
-          <Badge className="gap-1 border border-alert-foreground/30 bg-alert text-alert-foreground">
-            <AlertTriangleIcon className="size-3" /> Aspirin · Moderate
+          <Badge variant="warning">
+            <ClockIcon /> Waiting
+          </Badge>
+          <Badge variant="urgent">
+            <AlertTriangleIcon /> Urgent
+          </Badge>
+          <Badge variant="done">
+            <CircleCheckIcon /> Done
+          </Badge>
+          <Badge variant="alert">
+            <BellIcon /> Follow-up due
           </Badge>
         </div>
-        <Alert className="border-alert-foreground/30 bg-alert text-alert-foreground">
+        <Alert className="border-alert-foreground/25 bg-alert text-alert-foreground">
           <AlertTriangleIcon className="text-alert-foreground" />
           <AlertTitle>Allergy alert</AlertTitle>
           <AlertDescription>Penicillin: severe skin reaction. Confirm before prescribing.</AlertDescription>

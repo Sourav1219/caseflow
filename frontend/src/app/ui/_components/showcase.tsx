@@ -11,6 +11,7 @@ import { useMounted } from "@/hooks/use-mounted";
 
 import { Swatches, TypeScale } from "./foundations";
 import { Gallery } from "./gallery";
+import { GalleryExtra } from "./gallery-extra";
 import { MotionDemo } from "./motion-demo";
 
 const THEMES = [
@@ -95,6 +96,8 @@ export function Showcase() {
         <Separator />
         <Section id="components" title="Components">
           <Gallery />
+          <h3 className="pt-6 font-display text-2xl">Added in the component upgrade</h3>
+          <GalleryExtra />
         </Section>
         <Separator />
         <Section id="motion" title="Motion">

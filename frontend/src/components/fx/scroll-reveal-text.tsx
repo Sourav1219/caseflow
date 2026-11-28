@@ -1,0 +1,66 @@
+"use client";
+
+/**
+ * ScrollRevealText: letters gather into place and brighten as the line scrolls into view.
+ * For one statement line per public page, not for body text.
+ * Source: Skiper UI "skiper31 Text Scroll animation" (variant 1) — https://skiper-ui.com (free tier;
+ * attribution to Skiper UI required by its licence). Adapted: much calmer offsets (12px per letter
+ * instead of 50px, no rotation), opacity from 0.15, heading colour from the theme, `motion/react`,
+ * words never break mid-word, plain text for reduced motion.
+ */
+import { motion, useReducedMotion, useScroll, useTransform, type MotionValue } from "motion/react";
+import { useRef, type ElementType } from "react";
+
+import { cn } from "@/lib/utils";
+
+function Letter({
+  char,
+  distance,
+  progress,
+}: {
+  char: string;
+  distance: number;
+  progress: MotionValue<number>;
+}) {
+  const x = useTransform(progress, [0, 1], [distance * 12, 0]);
+  const opacity = useTransform(progress, [0, 1], [0.15, 1]);
+  return (
+    <motion.span style={{ x, opacity }} className="inline-block whitespace-pre">
+      {char}
+    </motion.span>
+  );
+}
+
+export function ScrollRevealText({
+  text,
+  as: Tag = "p",
+  className,
+}: {
+  text: string;
+  as?: ElementType;
+  className?: string;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  const reduced = useReducedMotion() ?? false;
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start 0.9", "start 0.35"] });
+
+  const classes = cn("font-display text-ink-heading", className);
+  if (reduced) return <Tag className={classes}>{text}</Tag>;
+
+  const chars = text.split("");
+  const center = (chars.length - 1) / 2;
+  let index = 0;
+
+  return (
+    <Tag ref={ref} className={classes} aria-label={text}>
+      {text.split(" ").map((word, w, words) => (
+        <span key={w} aria-hidden className="inline-block whitespace-nowrap">
+          {(word + (w < words.length - 1 ? " " : "")).split("").map((char) => {
+            const i = index++;
+            return <Letter key={i} char={char} distance={i - center} progress={scrollYProgress} />;
+          })}
+        </span>
+      ))}
+    </Tag>
+  );
+}
