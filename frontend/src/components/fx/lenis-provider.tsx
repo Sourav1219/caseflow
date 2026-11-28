@@ -4,36 +4,48 @@
  * Smooth scrolling with Lenis, driven by GSAP's ticker so ScrollTrigger stays in sync.
  * Use ONLY in the (marketing) route group; the app itself uses native scrolling.
  * Disabled automatically when the user prefers reduced motion.
+ * `useLenis()` returns the running instance (null when smooth scroll is off) for anchor links.
  */
 import Lenis from "lenis";
-import { useEffect, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 import { gsap, ScrollTrigger } from "@/lib/gsap";
 
+const LenisContext = createContext<Lenis | null>(null);
+
+/** The active Lenis instance, or null (reduced motion, outside the marketing pages, before mount). */
+export function useLenis(): Lenis | null {
+  return useContext(LenisContext);
+}
+
 export function LenisProvider({ children }: { children: ReactNode }) {
+  const [lenis, setLenis] = useState<Lenis | null>(null);
+
   useEffect(() => {
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let lenis: Lenis | null = null;
+    let instance: Lenis | null = null;
     let tick: ((time: number) => void) | null = null;
 
     const start = () => {
-      if (lenis) return;
-      const instance = new Lenis({ autoRaf: false, lerp: 0.1, smoothWheel: true });
-      const onTick = (time: number) => instance.raf(time * 1000);
-      instance.on("scroll", ScrollTrigger.update);
+      if (instance) return;
+      const created = new Lenis({ autoRaf: false, lerp: 0.1, smoothWheel: true });
+      const onTick = (time: number) => created.raf(time * 1000);
+      created.on("scroll", ScrollTrigger.update);
       gsap.ticker.add(onTick);
       gsap.ticker.lagSmoothing(0);
-      lenis = instance;
+      instance = created;
       tick = onTick;
+      setLenis(created);
     };
 
     const stop = () => {
-      if (!lenis || !tick) return;
+      if (!instance || !tick) return;
       gsap.ticker.remove(tick);
       gsap.ticker.lagSmoothing(500, 33); // GSAP defaults
-      lenis.destroy();
-      lenis = null;
+      instance.destroy();
+      instance = null;
       tick = null;
+      setLenis(null);
     };
 
     const sync = () => (query.matches ? stop() : start());
@@ -45,5 +57,5 @@ export function LenisProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  return <>{children}</>;
+  return <LenisContext value={lenis}>{children}</LenisContext>;
 }

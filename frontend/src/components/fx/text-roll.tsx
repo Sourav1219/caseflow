@@ -19,9 +19,11 @@ export interface TextRollProps {
   className?: string;
   /** Roll outward from the middle letter instead of left to right. */
   center?: boolean;
+  /** Drive the roll from outside (e.g. the whole link is hovered); default: hovering the text. */
+  active?: boolean;
 }
 
-export function TextRoll({ children, className, center = false }: TextRollProps) {
+export function TextRoll({ children, className, center = false, active }: TextRollProps) {
   const reduced = usePrefersReducedMotion();
   if (reduced) return <span className={className}>{children}</span>;
 
@@ -42,8 +44,9 @@ export function TextRoll({ children, className, center = false }: TextRollProps)
   return (
     <motion.span
       initial="initial"
-      whileHover="hovered"
-      whileFocus="hovered"
+      {...(active === undefined
+        ? { whileHover: "hovered", whileFocus: "hovered" }
+        : { animate: active ? "hovered" : "initial" })}
       className={cn("relative inline-block overflow-hidden align-bottom leading-[1.15]", className)}
     >
       <span className="sr-only">{children}</span>

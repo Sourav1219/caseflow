@@ -56,7 +56,7 @@ cd backend && python manage.py runserver
 # frontend                        -> http://localhost:3000
 cd frontend && pnpm dev
 ```
-- App: http://localhost:3000 (should show "Backend: ok / DB: connected")
+- App: http://localhost:3000 (landing page). The backend check is on http://localhost:3000/about ("Live system check" should show "Backend: ok / DB: connected")
 - Django admin: http://localhost:8000/admin/ (log in with the superuser)
 - Health check: http://localhost:8000/api/health/
 
@@ -155,6 +155,7 @@ pnpm gen:api          # regenerate src/types/api.d.ts from the running Django (h
 - **Motion:** `src/lib/motion.ts` (tokens, variants, `useReducedMotionSafe()`). Heavy animation (GSAP, Lenis, `components/fx`) is for the `(marketing)` pages only.
 - **Calling the API:** `import { api } from "@/lib/api"`, e.g. `api.get<Patient[]>("/api/patients/")`. It sends cookies and the CSRF header, refreshes an expired session once, and throws `ApiError { status, detail, errors }`.
 - **Folders:** `components/ui` (shadcn, generated), `components/fx` (animated components adapted from open libraries; each file names its source), `components/app` (our own components).
+- **Landing page:** sections live in `src/components/landing/` (copy in `content.ts`), about-page details in `src/content/about.ts` (team and college are placeholders to fill in). The 3D heart loads only on screens of 768px and up, after the page has loaded, and never with reduced motion.
 - Route groups: `(marketing)` landing/about, `(auth)` login/change-password, `(app)` doctor/reception/admin, `(portal)` patient portal.
 
 ## Tests

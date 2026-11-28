@@ -8,11 +8,13 @@
  * instead of 50px, no rotation), opacity from 0.15, heading colour from the theme, `motion/react`,
  * words never break mid-word, plain text for reduced motion.
  */
-import { motion, useScroll, useTransform, type MotionValue } from "motion/react";
+import { motion, useScroll, useTransform, type MotionValue, type UseScrollOptions } from "motion/react";
 import { useRef, type ElementType } from "react";
 
 import { usePrefersReducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+
+type ScrollOffset = NonNullable<UseScrollOptions["offset"]>;
 
 function Letter({
   char,
@@ -36,14 +38,17 @@ export function ScrollRevealText({
   text,
   as: Tag = "p",
   className,
+  offset = ["start 0.9", "start 0.35"],
 }: {
   text: string;
   as?: ElementType;
   className?: string;
+  /** Scroll range over which the letters gather (motion's useScroll offset). */
+  offset?: ScrollOffset;
 }) {
   const ref = useRef<HTMLElement>(null);
   const reduced = usePrefersReducedMotion();
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start 0.9", "start 0.35"] });
+  const { scrollYProgress } = useScroll({ target: ref, offset });
 
   const classes = cn("font-display text-ink-heading", className);
   // Keep the ref attached even without animation: useScroll throws if its target never mounts.
