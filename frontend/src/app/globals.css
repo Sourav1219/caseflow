@@ -42,6 +42,11 @@
   --line-soft: #eeece6;
   --line-strong: #cfd6d0;
 
+  /* Chips / tags / active nav */
+  --accent-soft: #e6ece7;
+  --accent-text: #2f5a45;
+  --card-highlight: none;
+
   /* Status (product UI: queue, alerts) */
   --status-active-bg: #e2ece5;
   --status-active-text: #2f5a45;
@@ -78,31 +83,36 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* Surfaces: warm charcoal, barely any green */
-  --paper: #131514;
-  --card: #1a1d1b;
-  --mist: #202421;
-  --subtle: #262a27;
+  /* Surfaces: 4 clear elevation steps, charcoal with a whisper of sage */
+  --paper: #111413; /* page (lowest) */
+  --card: #181c1a; /* cards, panels */
+  --mist: #1e2320; /* alternate sections, hover, secondary buttons */
+  --subtle: #252a27; /* chips, inputs, active tab/segment (highest) */
 
   /* Brand / actions: pine becomes a pale sage button */
-  --pine: #d5e3d9; /* button bg; button text stays var(--paper) */
-  --pine-hover: #c2d6c9;
+  --pine: #dce8e0; /* button bg; button text stays var(--paper) */
+  --pine-hover: #c9dbcf;
 
   /* Accents */
-  --sage: #9dc3ae; /* icons, links; readable as text in dark (9.5:1) */
+  --sage: #a3c9b4; /* icons, links, active states; readable as text */
   --clay: #d98c6e;
-  --clay-text: #e09b7f;
+  --clay-text: #e3a588;
   --clay-tint: #30221c;
+  --accent-soft: rgba(163, 201, 180, 0.1); /* tag/chip/active-nav background */
+  --accent-text: #a3c9b4; /* text on --accent-soft */
 
-  /* Text: warm off-white */
-  --ink-heading: #edeae2;
-  --ink-body: #c5c9c3;
-  --ink-muted: #929891;
+  /* Text: warm off-white, never #FFF */
+  --ink-heading: #ece9e1;
+  --ink-body: #bcc1bb;
+  --ink-muted: #8b928c;
 
-  /* Lines */
-  --line: #2c302d;
-  --line-soft: #232624;
-  --line-strong: #3c423e;
+  /* Lines: translucent, so they read correctly on every surface layer */
+  --line: rgba(237, 234, 226, 0.08);
+  --line-soft: rgba(237, 234, 226, 0.05);
+  --line-strong: rgba(237, 234, 226, 0.14);
+
+  /* Top-edge highlight that makes cards feel lifted */
+  --card-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 
   /* Status: dark low-colour tints with soft text */
   --status-active-bg: #1d2a24;
@@ -124,9 +134,9 @@
   --on-inverse-accent: #e09b7f;
   --on-inverse-line: #2a3a34;
 
-  /* Effects: borders instead of shadows */
-  --shadow-card: 0 0 0 1px #2c302d;
-  --focus-ring: 0 0 0 3px rgba(157, 195, 174, 0.35);
+  /* Effects */
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 8px 24px rgba(0, 0, 0, 0.35);
+  --focus-ring: 0 0 0 3px rgba(163, 201, 180, 0.35);
 }
 
 /* ============ shadcn / app tokens, mapped onto the guide's variables ============
@@ -202,6 +212,8 @@
   --color-clay: var(--clay);
   --color-clay-text: var(--clay-text);
   --color-clay-tint: var(--clay-tint);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-text: var(--accent-text);
   --color-ink-heading: var(--ink-heading);
   --color-ink-body: var(--ink-body);
   --color-ink-muted: var(--ink-muted);
@@ -276,11 +288,12 @@
   --radius-4xl: 40px;
   --radius-pill: 999px;
 
-  /* Shadows: the guide allows only --shadow-card (a thin border in dark mode). Small UI shadows are
-     off so controls stay flat with 1px borders. */
+  /* Shadows: cards and active segments get --card-highlight (a 1px top highlight in dark mode, none
+     in light); raised cards and screenshots get --shadow-card. Tiny control shadows stay off. */
   --shadow-2xs: none;
   --shadow-xs: none;
-  --shadow-sm: none;
+  --shadow-sm: var(--card-highlight);
+  --shadow-highlight: var(--card-highlight);
   --shadow-md: var(--shadow-card);
   --shadow-lg: var(--shadow-card);
   --shadow-xl: var(--shadow-card);
@@ -339,6 +352,24 @@
   ::selection {
     background: var(--mist);
     color: var(--ink-heading);
+  }
+  /* Rule 7: large display text uses the heading colour, never the grey body colour */
+  .font-display {
+    color: var(--ink-heading);
+  }
+  /* Dark-mode type polish: light text on dark looks heavier, so step weights down */
+  .dark body {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  .dark :is(.font-bold, b, strong) {
+    font-weight: 600;
+  }
+  /* Rule 8: sans-serif headings in dark mode use 600 and slightly tighter tracking */
+  .dark :is(h4, h5, h6),
+  .dark :is(h1, h2, h3).font-sans {
+    font-weight: 600;
+    letter-spacing: -0.01em;
   }
   /* Photos and illustrations: no glare in dark mode */
   .dark img,

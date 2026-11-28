@@ -37,9 +37,7 @@ export function Showcase() {
       <header className="sticky top-0 z-40 border-b bg-background">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4">
           <span className="font-display text-2xl">CaseFlow</span>
-          <Badge variant="secondary" className="font-mono">
-            /ui · dev only
-          </Badge>
+          <Badge className="font-mono">/ui · dev only</Badge>
           <nav className="hidden flex-1 gap-1 md:flex">
             {[
               ["colors", "Colours"],
@@ -53,7 +51,7 @@ export function Showcase() {
             ))}
           </nav>
           <div
-            className="ml-auto flex items-center gap-1 rounded-lg border p-0.5"
+            className="ml-auto flex items-center gap-1 rounded-lg border border-line bg-card p-0.5"
             role="group"
             aria-label="Theme"
           >
@@ -61,8 +59,13 @@ export function Showcase() {
               <Button
                 key={value}
                 size="xs"
-                variant={mounted && theme === value ? "default" : "ghost"}
+                variant="ghost"
                 aria-pressed={mounted && theme === value}
+                className={
+                  mounted && theme === value
+                    ? "bg-subtle text-ink-heading shadow-highlight hover:bg-subtle"
+                    : "text-ink-muted hover:text-ink-heading"
+                }
                 onClick={() => setTheme(value)}
               >
                 <Icon /> {label}
