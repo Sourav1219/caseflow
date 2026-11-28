@@ -151,7 +151,7 @@ pnpm format           # Prettier (with Tailwind class sorting); pnpm format:chec
 pnpm gen:api          # regenerate src/types/api.d.ts from the running Django (http://localhost:8000/api/schema/)
 ```
 - **Design reference:** http://localhost:3000/ui (development only; a 404 in production). Switch Light / Dark and check every block.
-- **Theme:** all colours live in `src/app/globals.css` (Theme A, light + dark). Use Tailwind classes such as `bg-primary`, `text-alert`, `glass`, `glow`; never hard-code a colour.
+- **Theme:** all colours live in `src/app/globals.css` ("Sage and paper", light + dark). Use Tailwind classes such as `bg-primary`, `bg-paper`, `text-ink-heading`, `bg-alert`; never hard-code a colour. Flat colour and 1px borders only (no gradients, glows or glass).
 - **Motion:** `src/lib/motion.ts` (tokens, variants, `useReducedMotionSafe()`). Heavy animation (GSAP, Lenis, `components/fx`) is for the `(marketing)` pages only.
 - **Calling the API:** `import { api } from "@/lib/api"`, e.g. `api.get<Patient[]>("/api/patients/")`. It sends cookies and the CSRF header, refreshes an expired session once, and throws `ApiError { status, detail, errors }`.
 - **Folders:** `components/ui` (shadcn, generated), `components/fx` (animated components adapted from open libraries; each file names its source), `components/app` (our own components).
