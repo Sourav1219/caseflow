@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 
-import { DashboardHome } from "@/components/app/dashboard-home";
+import { PortalHome } from "@/components/portal/portal-home";
 
-export const metadata: Metadata = { title: "My records" };
+export const metadata: Metadata = { title: "Home" };
 
-export default function PortalPage() {
-  return <DashboardHome />;
+export default function Page() {
+  return <PortalHome />;
 }

@@ -54,8 +54,8 @@ class PdfTests(PrescriptionBase):
         self.assertEqual(self.get_pdf().status_code, status.HTTP_200_OK)
         stranger = make_user("pat2", "PATIENT")
         make_patient(phone="9876500044", user=stranger)
-        self.auth(stranger)
-        self.assertEqual(self.get_pdf().status_code, status.HTTP_403_FORBIDDEN)
+        self.auth(stranger)  # someone else's prescription doesn't exist for them (Phase 11)
+        self.assertEqual(self.get_pdf().status_code, status.HTTP_404_NOT_FOUND)
 
     def test_page_shows_allergies_and_vitals_but_never_private_notes(self) -> None:
         Allergy.objects.create(patient=self.patient, substance="Penicillin", severity="SEVERE")

@@ -44,6 +44,7 @@ export const NAV: Record<Role, NavItem[]> = {
       label: "Queue",
       icon: ListOrderedIcon,
       about: "Patients waiting for you today.",
+      built: true,
     },
     {
       href: "/doctor/patients",
@@ -64,6 +65,7 @@ export const NAV: Record<Role, NavItem[]> = {
       label: "Appointments",
       icon: CalendarDaysIcon,
       about: "Your booked appointments.",
+      built: true,
     },
   ],
   RECEPTIONIST: [
@@ -78,6 +80,7 @@ export const NAV: Record<Role, NavItem[]> = {
       label: "Queue",
       icon: ListOrderedIcon,
       about: "Check patients in and record vitals.",
+      built: true,
     },
     {
       href: "/reception/patients",
@@ -98,6 +101,7 @@ export const NAV: Record<Role, NavItem[]> = {
       label: "Appointments",
       icon: CalendarDaysIcon,
       about: "Book and reschedule.",
+      built: true,
     },
   ],
   ADMIN: [
@@ -125,21 +129,41 @@ export const NAV: Record<Role, NavItem[]> = {
   ],
   PATIENT: [
     { href: "/portal", label: "Home", icon: HomeIcon, about: "Your health records." },
-    { href: "/portal/visits", label: "Visits", icon: ClipboardListIcon, about: "Your past consultations." },
+    {
+      href: "/portal/visits",
+      label: "Visits",
+      icon: ClipboardListIcon,
+      about: "Your past consultations.",
+      built: true,
+    },
     {
       href: "/portal/prescriptions",
       label: "Prescriptions",
       icon: PillIcon,
       about: "What you were prescribed.",
+      built: true,
     },
-    { href: "/portal/documents", label: "Documents", icon: FolderIcon, about: "Reports and uploads." },
+    {
+      href: "/portal/documents",
+      label: "Documents",
+      icon: FolderIcon,
+      about: "Reports and uploads.",
+      built: true,
+    },
     {
       href: "/portal/appointments",
       label: "Appointments",
       icon: CalendarDaysIcon,
       about: "Upcoming and past visits.",
+      built: true,
     },
-    { href: "/portal/profile", label: "Profile", icon: UserRoundIcon, about: "Your contact details." },
+    {
+      href: "/portal/profile",
+      label: "Profile",
+      icon: UserRoundIcon,
+      about: "Your contact details.",
+      built: true,
+    },
   ],
 };
 
@@ -147,6 +171,7 @@ export const NAV: Record<Role, NavItem[]> = {
 const EXTRA_TITLES: Record<string, { label: string; icon: LucideIcon }> = {
   "/profile": { label: "Profile", icon: FileTextIcon },
   "/doctor/new-patient": { label: "New patient", icon: UserPlusIcon },
+  "/portal/book": { label: "Book appointment", icon: CalendarDaysIcon },
 };
 
 /** Pages that live outside the sidebar's sections, matched by pattern. */

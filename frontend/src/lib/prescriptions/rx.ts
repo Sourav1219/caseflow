@@ -21,7 +21,12 @@ export const TIMINGS = [
 export const DURATIONS = [3, 5, 7, 14, 30] as const;
 
 /** One medicine as a line of text: "Amlodipine 5 mg (Tablet) · 1 tablet · 1-0-0 · after food · 30 days". */
-export function medicineLine(item: PrescriptionItem): string {
+export function medicineLine(
+  item: Pick<
+    PrescriptionItem,
+    "drug_name" | "dose" | "frequency" | "timing" | "duration_days" | "instructions"
+  >,
+): string {
   const timing = TIMINGS.find((option) => option.value === item.timing)?.label.toLowerCase();
   const days = item.duration_days
     ? `${item.duration_days} ${item.duration_days === 1 ? "day" : "days"}`

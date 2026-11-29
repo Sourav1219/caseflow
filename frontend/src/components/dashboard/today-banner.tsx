@@ -76,7 +76,7 @@ export function TodayBanner({
                 {figure.tone ? (
                   <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", MARKER[figure.tone])} />
                 ) : null}
-                <span className="truncate">{figure.label}</span>
+                <span className="break-words">{figure.label}</span>
               </dt>
               <dd className="mt-1.5 font-display text-4xl leading-none text-on-inverse sm:text-5xl">
                 {figure.value === null ? (

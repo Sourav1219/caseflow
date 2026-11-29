@@ -57,6 +57,9 @@ class Appointment(TimeStampedModel):
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.REQUESTED)
     source = models.CharField(max_length=10, choices=Source.choices, default=Source.PHONE)
     reason = models.TextField(blank=True)
+    checked_in_at = models.DateTimeField(
+        null=True, blank=True, help_text="When the patient arrived (the queue's wait time counts from here)."
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,

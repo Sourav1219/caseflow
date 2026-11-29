@@ -68,9 +68,12 @@ class PrescriptionViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Prescriptio
     audit_view = True
 
     def get_queryset(self) -> QuerySet[Prescription]:
-        return Prescription.objects.select_related("visit__patient", "visit__doctor", "created_by").prefetch_related(
-            "items__drug"
-        )
+        queryset = Prescription.objects.select_related(
+            "visit__patient", "visit__doctor", "created_by"
+        ).prefetch_related("items__drug")
+        if user_role(self.request) == PATIENT:  # someone else's prescription is a 404, not a 403
+            return queryset.filter(visit__patient__user=self.request.user)
+        return queryset
 
     def get_permissions(self) -> list[BasePermission]:
         if self.action == "pdf":  # staff doctors and admins, or the patient it belongs to

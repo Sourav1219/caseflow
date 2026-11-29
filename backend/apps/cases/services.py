@@ -99,6 +99,9 @@ def apply_appointment_status(appointment: Appointment, previous_status: str | No
     if status == previous_status:
         return
     if status == Appointment.Status.CHECKED_IN:
+        if appointment.checked_in_at is None:
+            appointment.checked_in_at = timezone.now()
+            Appointment.objects.filter(pk=appointment.pk).update(checked_in_at=appointment.checked_in_at)
         ensure_draft_visit(appointment)
     elif status == Appointment.Status.IN_CONSULTATION:
         start_consultation(ensure_draft_visit(appointment))

@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "apps.cases",
     "apps.prescriptions",
     "apps.documents",
+    "apps.portal",
     "apps.audit",
 ]
 
@@ -177,6 +178,7 @@ SPECTACULAR_SETTINGS = {
         {"name": "Appointments", "description": "Bookings, queue tokens, doctors"},
         {"name": "Staff", "description": "Doctor and receptionist accounts (admin)"},
         {"name": "Clinic", "description": "Clinic settings"},
+        {"name": "Portal", "description": "The signed-in patient's own record"},
         {"name": "Audit", "description": "Audit trail (admin)"},
         {"name": "System", "description": "Health check"},
     ],

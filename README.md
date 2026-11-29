@@ -161,7 +161,15 @@ R = read, W = create/update, — = no access. Lists are paginated (`?page=`, `?p
 | `GET verify/{token}/` (QR check: valid, clinic, date, patient initials, doctor; nothing medical) | public | public | public | public |
 | `drugs/` (search `name`) | R | R | RW | — |
 | `documents/` (multipart; pdf/jpg/jpeg/png/webp, max 10 MB), `documents/{id}/download/`, `documents/{id}/thumbnail/` (images) | RW | RW | RW | — |
-| `appointments/` (filter `date`, `doctor`, `status`, `patient`; no delete, use status CANCELLED) | RW | RW | RW | — |
+| `appointments/` (filter `date`, `date_after/before`, `doctor`, `status`, `patient`; no delete; status changes follow the transition map) | RW | RW | RW | — |
+| `GET appointments/slots/?doctor=&date=` (free slots: schedule minus bookings and past times) | R | R | R | — |
+| `POST appointments/{id}/transition/` `{to}` (REQUESTED→CONFIRMED/CANCELLED, CONFIRMED→CHECKED_IN/CANCELLED/NO_SHOW, CHECKED_IN→IN_CONSULTATION/CANCELLED/NO_SHOW, IN_CONSULTATION→COMPLETED; check-in only on the day; IN_CONSULTATION and COMPLETED by the patient's doctor; else 400/403) | W | W | W | — |
+| `POST appointments/walk-in/` (checked in now with the next token) | — | W | — | — |
+| `GET queue/today/?doctor=` (booked, waiting, in consultation, done, with wait times; a doctor gets their own) | R | R | R | — |
+| `portal/me/` (GET; PATCH phone, email, address, city, emergency contact) | — | — | — | own |
+| `GET portal/visits/`, `portal/visits/{id}/` (completed only; no private notes or examination details), `GET portal/prescriptions/` | — | — | — | own |
+| `portal/documents/` (list, upload, delete own uploads only), `documents/{id}/download/`, `thumbnail/` | — | — | — | own |
+| `portal/appointments/` (list, request → REQUESTED), `POST portal/appointments/{id}/cancel/` (before check-in), `GET portal/doctors/`, `GET portal/slots/` | — | — | — | own |
 | `doctors/` (active doctors with schedules, for booking) | R | R | R | — |
 | `staff/`, `staff/{id}/deactivate/`, `staff/{id}/activate/` | — | — | RW | — |
 | `clinic-settings/` (GET / PUT / PATCH) | R | R | RW | R |
@@ -200,6 +208,8 @@ pnpm gen:api          # regenerate src/types/api.d.ts from the running Django (h
 - **Visits and follow-ups:** a patient's **Visits** tab is a timeline; tick two visits to compare them. "Open record" shows the read-only case sheet, which prints cleanly (private notes are not printed). **Start follow-up** opens a five-step wizard (Vitals, Progress, Examination, Diagnosis, Review). The Overview tab charts blood pressure, weight and SpO₂.
 - **Prescriptions:** built in the plan step of both wizards (catalogue search or free text, frequency and duration chips, templates, allergy name warnings). After completing a visit the PDF opens with Download, Print and WhatsApp (a message pointing to the portal; no file is sent). The printed QR code opens `/verify/<token>`; set `FRONTEND_URL` in `backend/.env` to the address the app is reached at, otherwise it points to `localhost`.
 - **Documents:** a patient's **Documents** tab takes drag-and-drop uploads (PDF/JPG/PNG/WEBP, 10 MB), with preview and delete. Logo and doctor signature on the PDF are uploaded in Django admin.
+- **Appointments and queue:** reception's **Appointments** page has a day view (a column per doctor; dashed cells are free, click to book) and a week view, with portal requests listed under "To confirm". The **Queue** board (Booked → Waiting → In consultation → Done) refreshes every 15 s, takes walk-ins and vitals. Doctors use **Queue** → "Call next", which starts the consultation and opens the case.
+- **Patient portal:** home with the next appointment and the last visit, visits, prescriptions (PDF), documents (upload your own), booking (doctor → day → time → reason, confirmed by the clinic) and profile. Another patient's records are always "not found".
 - **Client IP:** `src/instrumentation.ts` removes any `X-Forwarded-For` sent by a client, so Django's audit log and login limit see the real address. Behind your own reverse proxy that sets the header, set `TRUST_FORWARDED_FOR=1`.
 
 ## Tests

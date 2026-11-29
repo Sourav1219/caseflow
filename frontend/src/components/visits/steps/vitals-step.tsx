@@ -13,7 +13,7 @@ import { useAutosave } from "../autosave";
 import { MeasureField, StepCard } from "../fields";
 import { useSaveVisit } from "../use-visit";
 
-const FIELDS = [
+export const VITAL_INPUTS = [
   { key: "bp_systolic", label: "BP systolic", unit: "mmHg", int: true },
   { key: "bp_diastolic", label: "BP diastolic", unit: "mmHg", int: true },
   { key: "pulse", label: "Pulse", unit: "/min", int: true },
@@ -24,7 +24,7 @@ const FIELDS = [
   { key: "height_cm", label: "Height", unit: "cm", step: "0.1" },
 ] as const;
 
-type Key = (typeof FIELDS)[number]["key"];
+type Key = (typeof VITAL_INPUTS)[number]["key"];
 type Values = Record<Key, string>;
 
 const time = (iso: string) =>
@@ -39,7 +39,7 @@ export function VitalsStep({ visit }: { visit: VisitDetail }) {
   const [values, setValues] = useState<Values>(
     () =>
       Object.fromEntries(
-        FIELDS.map(({ key }) => [key, recorded?.[key] == null ? "" : String(Number(recorded[key]))]),
+        VITAL_INPUTS.map(({ key }) => [key, recorded?.[key] == null ? "" : String(Number(recorded[key]))]),
       ) as Values,
   );
 
@@ -47,7 +47,7 @@ export function VitalsStep({ visit }: { visit: VisitDetail }) {
     const next = { ...values, [key]: value };
     setValues(next);
     const payload = Object.fromEntries(
-      FIELDS.map((field) => {
+      VITAL_INPUTS.map((field) => {
         const raw = next[field.key].trim();
         if (raw === "") return [field.key, null];
         return [field.key, "int" in field ? Math.round(Number(raw)) : raw];
@@ -73,7 +73,7 @@ export function VitalsStep({ visit }: { visit: VisitDetail }) {
       }
     >
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {FIELDS.map((field) => (
+        {VITAL_INPUTS.map((field) => (
           <MeasureField
             key={field.key}
             id={`vital-${field.key}`}

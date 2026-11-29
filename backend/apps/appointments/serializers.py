@@ -2,11 +2,18 @@
 import datetime
 from typing import Any
 
+from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
 from apps.clinic.models import ClinicSettings
+from apps.patients.models import Patient
 
 from .models import Appointment
+from .services import CREATE_STATUSES
+
+
+def active_doctors() -> Any:
+    return get_user_model().objects.filter(role="DOCTOR", is_active=True)
 
 
 class AppointmentSerializer(serializers.ModelSerializer[Appointment]):
@@ -23,9 +30,9 @@ class AppointmentSerializer(serializers.ModelSerializer[Appointment]):
     class Meta:
         model = Appointment
         fields = ["id", "patient", "patient_name", "patient_code", "doctor", "doctor_name", "date", "start_time",
-                  "end_time", "token_number", "status", "source", "reason", "visit_id", "created_by",
+                  "end_time", "token_number", "status", "source", "reason", "visit_id", "checked_in_at", "created_by",
                   "created_at", "updated_at"]
-        read_only_fields = ["token_number", "created_by", "created_at", "updated_at"]
+        read_only_fields = ["token_number", "checked_in_at", "created_by", "created_at", "updated_at"]
         extra_kwargs = {"end_time": {"required": False}}
         validators: list[Any] = []  # slot uniqueness is checked in validate() with a readable message
 
@@ -36,6 +43,10 @@ class AppointmentSerializer(serializers.ModelSerializer[Appointment]):
         def current(name: str) -> Any:
             return attrs.get(name, getattr(self.instance, name, None))
 
+        if self.instance is None and attrs.get("status", Appointment.Status.REQUESTED) not in CREATE_STATUSES:
+            raise serializers.ValidationError(
+                {"status": "A new appointment starts as requested, confirmed or checked in."}
+            )
         doctor = current("doctor")
         if doctor is not None and (doctor.role != "DOCTOR" or not doctor.is_active):
             raise serializers.ValidationError({"doctor": "Choose an active doctor."})
@@ -74,3 +85,66 @@ class AppointmentSerializer(serializers.ModelSerializer[Appointment]):
         if moved:
             instance.token_number = None
         return super().update(instance, validated_data)
+
+
+class SlotQuerySerializer(serializers.Serializer[Any]):
+    doctor = serializers.PrimaryKeyRelatedField(queryset=active_doctors())
+    date = serializers.DateField()
+
+
+class SlotSerializer(serializers.Serializer[Any]):
+    start_time = serializers.TimeField()
+    end_time = serializers.TimeField()
+
+
+class TransitionSerializer(serializers.Serializer[Any]):
+    to = serializers.ChoiceField(choices=Appointment.Status.choices)
+
+
+class WalkInSerializer(serializers.Serializer[Any]):
+    patient = serializers.PrimaryKeyRelatedField(queryset=Patient.objects.all())
+    doctor = serializers.PrimaryKeyRelatedField(queryset=active_doctors())
+    reason = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class QueueQuerySerializer(serializers.Serializer[Any]):
+    doctor = serializers.IntegerField(required=False, min_value=1)
+
+
+class QueueEntrySerializer(serializers.Serializer[Any]):
+    id = serializers.IntegerField()
+    token_number = serializers.IntegerField(allow_null=True)
+    status = serializers.ChoiceField(choices=Appointment.Status.choices)
+    source = serializers.ChoiceField(choices=Appointment.Source.choices)
+    patient = serializers.IntegerField()
+    patient_name = serializers.CharField()
+    patient_code = serializers.CharField()
+    doctor = serializers.IntegerField()
+    doctor_name = serializers.CharField()
+    start_time = serializers.TimeField()
+    reason = serializers.CharField()
+    visit_id = serializers.IntegerField(allow_null=True)
+    vitals_done = serializers.BooleanField()
+    checked_in_at = serializers.DateTimeField(allow_null=True)
+    waiting_since = serializers.DateTimeField(allow_null=True)
+    consultation_started_at = serializers.DateTimeField(allow_null=True)
+    completed_at = serializers.DateTimeField(allow_null=True)
+    wait_minutes = serializers.IntegerField(allow_null=True)
+
+
+class QueueCountsSerializer(serializers.Serializer[Any]):
+    requested = serializers.IntegerField()
+    no_show = serializers.IntegerField()
+    cancelled = serializers.IntegerField()
+
+
+class QueueSerializer(serializers.Serializer[Any]):
+    """Today's appointments for the queue board. booked = confirmed, not arrived yet."""
+
+    date = serializers.DateField()
+    now = serializers.DateTimeField()
+    booked = QueueEntrySerializer(many=True)
+    waiting = QueueEntrySerializer(many=True)
+    in_consultation = QueueEntrySerializer(many=True)
+    done = QueueEntrySerializer(many=True)
+    counts = QueueCountsSerializer()

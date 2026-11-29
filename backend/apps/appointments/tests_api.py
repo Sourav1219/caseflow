@@ -3,6 +3,7 @@ import datetime
 from typing import Any
 
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import status
 
 from apps.cases.models import ChiefComplaint, Visit, Vitals
@@ -12,6 +13,12 @@ from .models import Appointment
 
 
 class CheckInDraftVisitTests(APITestBase):
+    def book(self, status: str = Appointment.Status.CONFIRMED, start: datetime.time = datetime.time(10, 0),
+             **extra: Any) -> Appointment:
+        """Check-in is only possible on the appointment's day (Phase 11), so these book for today."""
+        extra.setdefault("date", timezone.localdate())
+        return super().book(status, start, **extra)
+
     def setUp(self) -> None:
         super().setUp()
         self.auth(self.receptionist)
@@ -43,6 +50,7 @@ class CheckInDraftVisitTests(APITestBase):
         self.set_status("CHECKED_IN")
         visit = Visit.objects.get(appointment=self.appt)
         self.assertIsNone(visit.started_at)
+        self.auth(self.doctor)  # Phase 11: only the patient's doctor starts the consultation
         self.set_status("IN_CONSULTATION")
         visit.refresh_from_db()
         self.assertIsNotNone(visit.started_at)

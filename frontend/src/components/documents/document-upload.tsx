@@ -35,7 +35,15 @@ interface Queued {
 
 let counter = 0;
 
-export function DocumentUpload({ patientId }: { patientId: number }) {
+export interface UploadTarget {
+  path: string;
+  /** Extra form fields sent with each file (e.g. the patient for staff uploads). */
+  fields: Record<string, string>;
+  /** Refreshed after each upload. */
+  queryKey: readonly unknown[];
+}
+
+export function DocumentUpload({ target }: { target: UploadTarget }) {
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const [queue, setQueue] = useState<Queued[]>([]);
@@ -78,16 +86,14 @@ export function DocumentUpload({ patientId }: { patientId: number }) {
     for (const item of waiting) {
       patch(item.key, { state: "uploading", progress: 0, error: undefined });
       const body = new FormData();
-      body.set("patient", String(patientId));
+      for (const [name, value] of Object.entries(target.fields)) body.set(name, value);
       body.set("title", item.title.trim() || item.file.name);
       body.set("category", item.category);
       body.set("file", item.file);
       try {
-        await apiUpload<PatientDocument>("/api/documents/", body, (progress) =>
-          patch(item.key, { progress }),
-        );
+        await apiUpload<PatientDocument>(target.path, body, (progress) => patch(item.key, { progress }));
         done += 1;
-        await queryClient.invalidateQueries({ queryKey: ["patient", patientId, "documents"] });
+        await queryClient.invalidateQueries({ queryKey: target.queryKey });
         setQueue((items) => items.filter((other) => other.key !== item.key));
       } catch (error) {
         patch(item.key, {

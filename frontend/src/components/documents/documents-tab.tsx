@@ -1,7 +1,8 @@
 "use client";
 
-/** The Documents tab: upload, a grid of thumbnails filtered by category, a preview dialog (image
- * lightbox or the browser's PDF viewer) and delete with confirmation. Staff only. */
+/** A document library: upload, a grid of thumbnails filtered by category, a preview dialog (image
+ * lightbox or the browser's PDF viewer) and delete with confirmation. The staff Documents tab and the
+ * patient portal use it with different sources (addresses and delete rights). */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { DownloadIcon, FileTextIcon, FolderIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
@@ -24,36 +25,70 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBlobUrlRef } from "@/hooks/use-blob-url";
 import { api, isApiError, type ApiError } from "@/lib/api";
-import {
-  CATEGORIES,
-  fileSize,
-  isPdf,
-  type DocumentCategory,
-  type PatientDocument,
-} from "@/lib/documents/files";
+import { CATEGORIES, fileSize, isPdf, type DocumentCategory } from "@/lib/documents/files";
 import { formatDate, labelOf } from "@/lib/patients/format";
 import type { Paginated } from "@/lib/patients/types";
 import { cn } from "@/lib/utils";
 
-import { DocumentUpload } from "./document-upload";
+import { DocumentUpload, type UploadTarget } from "./document-upload";
 
+/** What the grid needs of a document (staff and portal documents both have it). */
+export interface DocumentItem {
+  id: number;
+  title: string;
+  category?: DocumentCategory;
+  file_name: string;
+  file_size: number | null;
+  download_url: string;
+  created_at: string;
+  uploaded_by_name: string | null;
+}
+
+export interface DocumentSource {
+  upload: UploadTarget;
+  list: () => Promise<{ items: DocumentItem[]; total: number }>;
+  thumbnail: (doc: DocumentItem) => string | null;
+  canDelete: (doc: DocumentItem) => boolean;
+  remove: (doc: DocumentItem) => Promise<void>;
+}
+
+/** The staff Documents tab on a patient's profile. */
 export function DocumentsTab({ patientId }: { patientId: number }) {
-  const [filter, setFilter] = useState<DocumentCategory | "">("");
-  const [viewing, setViewing] = useState<PatientDocument | null>(null);
-  const [deleting, setDeleting] = useState<PatientDocument | null>(null);
-  const documents = useQuery<Paginated<PatientDocument>, ApiError>({
-    queryKey: ["patient", patientId, "documents"],
-    queryFn: () =>
-      api.get<Paginated<PatientDocument>>("/api/documents/", {
+  const source: DocumentSource = {
+    upload: {
+      path: "/api/documents/",
+      fields: { patient: String(patientId) },
+      queryKey: ["patient", patientId, "documents"],
+    },
+    list: async () => {
+      const page = await api.get<Paginated<DocumentItem>>("/api/documents/", {
         params: { patient: patientId, page_size: 100 },
-      }),
+      });
+      return { items: page.results, total: page.count };
+    },
+    thumbnail: (doc) => (isPdf(doc.file_name) ? null : `/api/documents/${doc.id}/thumbnail/`),
+    canDelete: () => true,
+    remove: (doc) => api.delete(`/api/documents/${doc.id}/`),
+  };
+  return <DocumentLibrary source={source} />;
+}
+
+export function DocumentLibrary({ source, emptyText }: { source: DocumentSource; emptyText?: string }) {
+  const [filter, setFilter] = useState<DocumentCategory | "">("");
+  const [viewing, setViewing] = useState<DocumentItem | null>(null);
+  const [deleting, setDeleting] = useState<DocumentItem | null>(null);
+  const documents = useQuery<{ items: DocumentItem[]; total: number }, ApiError>({
+    // Under the upload key, so invalidating that prefix after an upload or delete refreshes this list
+    // and anything else listing the same documents (e.g. the portal home's count).
+    queryKey: [...source.upload.queryKey, "library"],
+    queryFn: source.list,
   });
-  const all = documents.data?.results ?? [];
+  const all = documents.data?.items ?? [];
   const shown = filter ? all.filter((doc) => doc.category === filter) : all;
 
   return (
     <div className="space-y-4">
-      <DocumentUpload patientId={patientId} />
+      <DocumentUpload target={source.upload} />
 
       {all.length ? (
         <div role="group" aria-label="Filter by category" className="flex flex-wrap gap-1.5">
@@ -97,7 +132,7 @@ export function DocumentsTab({ patientId }: { patientId: number }) {
               <FolderIcon aria-hidden />
             </EmptyMedia>
             <EmptyTitle>{all.length ? "Nothing in this category" : "No documents yet"}</EmptyTitle>
-            <EmptyDescription>Uploaded reports and scans appear here.</EmptyDescription>
+            <EmptyDescription>{emptyText ?? "Uploaded reports and scans appear here."}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
@@ -113,7 +148,7 @@ export function DocumentsTab({ patientId }: { patientId: number }) {
                 aria-label={`Open ${doc.title}`}
                 className="grid aspect-[4/3] w-full place-items-center overflow-hidden bg-subtle outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               >
-                {isPdf(doc.file_name) ? (
+                {!source.thumbnail(doc) ? (
                   <span className="flex flex-col items-center gap-1 text-ink-muted">
                     <FileTextIcon aria-hidden className="size-10" />
                     <span className="font-mono text-[11px]">PDF</span>
@@ -122,7 +157,7 @@ export function DocumentsTab({ patientId }: { patientId: number }) {
                   // A private, permission-checked preview: next/image can't send the session cookie.
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
-                    src={`/api/documents/${doc.id}/thumbnail/`}
+                    src={source.thumbnail(doc) ?? undefined}
                     alt=""
                     loading="lazy"
                     className="size-full object-cover dark:brightness-[.92]"
@@ -135,15 +170,17 @@ export function DocumentsTab({ patientId }: { patientId: number }) {
                 </p>
                 <div className="flex items-center justify-between gap-2">
                   <Badge variant="secondary">{labelOf(CATEGORIES, doc.category)}</Badge>
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={`Delete ${doc.title}`}
-                    onClick={() => setDeleting(doc)}
-                  >
-                    <Trash2Icon />
-                  </Button>
+                  {source.canDelete(doc) ? (
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={`Delete ${doc.title}`}
+                      onClick={() => setDeleting(doc)}
+                    >
+                      <Trash2Icon />
+                    </Button>
+                  ) : null}
                 </div>
                 <p className="truncate text-xs text-ink-muted">
                   {formatDate(doc.created_at)}
@@ -154,17 +191,17 @@ export function DocumentsTab({ patientId }: { patientId: number }) {
           ))}
         </ul>
       )}
-      {documents.data && documents.data.count > all.length ? (
+      {documents.data && documents.data.total > all.length ? (
         <p className="text-xs text-ink-muted">Showing the newest {all.length} documents.</p>
       ) : null}
 
       <Viewer doc={viewing} onClose={() => setViewing(null)} />
-      <ConfirmDelete patientId={patientId} doc={deleting} onClose={() => setDeleting(null)} />
+      <ConfirmDelete source={source} doc={deleting} onClose={() => setDeleting(null)} />
     </div>
   );
 }
 
-function Viewer({ doc, onClose }: { doc: PatientDocument | null; onClose: () => void }) {
+function Viewer({ doc, onClose }: { doc: DocumentItem | null; onClose: () => void }) {
   return (
     <Dialog open={doc !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="flex h-[90dvh] max-w-4xl flex-col sm:max-w-4xl">
@@ -174,7 +211,7 @@ function Viewer({ doc, onClose }: { doc: PatientDocument | null; onClose: () => 
   );
 }
 
-function ViewerBody({ doc }: { doc: PatientDocument }) {
+function ViewerBody({ doc }: { doc: DocumentItem }) {
   const file = useQuery<Blob, ApiError>({
     queryKey: ["document-file", doc.id],
     queryFn: () => api.get<Blob>(doc.download_url, { responseType: "blob" }),
@@ -223,12 +260,12 @@ function ViewerBody({ doc }: { doc: PatientDocument }) {
 }
 
 function ConfirmDelete({
-  patientId,
+  source,
   doc,
   onClose,
 }: {
-  patientId: number;
-  doc: PatientDocument | null;
+  source: DocumentSource;
+  doc: DocumentItem | null;
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -238,8 +275,8 @@ function ConfirmDelete({
     if (!doc) return;
     setBusy(true);
     try {
-      await api.delete(`/api/documents/${doc.id}/`);
-      await queryClient.invalidateQueries({ queryKey: ["patient", patientId, "documents"] });
+      await source.remove(doc);
+      await queryClient.invalidateQueries({ queryKey: source.upload.queryKey });
       toast.success("Document deleted.");
       onClose();
     } catch (error) {

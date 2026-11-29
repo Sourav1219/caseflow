@@ -29,7 +29,7 @@ import { TodayBanner, type BannerFigure, type BannerLink } from "@/components/da
 import { useMounted } from "@/hooks/use-mounted";
 import type { Me, Role } from "@/lib/auth/roles";
 
-const CLINIC_TIME_ZONE = "Asia/Kolkata";
+export const CLINIC_TIME_ZONE = "Asia/Kolkata";
 
 interface CardConfig {
   title: string;
@@ -168,7 +168,7 @@ const ROLE_DASHBOARDS: Record<Role, RoleDashboard> = {
   },
 };
 
-function greetingFor(now: Date): string {
+export function greetingFor(now: Date): string {
   const hour = Number(
     new Intl.DateTimeFormat("en-GB", {
       hour: "2-digit",
@@ -181,7 +181,7 @@ function greetingFor(now: Date): string {
 }
 
 /** "Dr. Mehta" for doctors, the first name otherwise. */
-function addressAs(user: Me): string {
+export function addressAs(user: Me): string {
   const parts = user.full_name.replace(/^dr\.?\s+/i, "").split(/\s+/);
   if (user.role === "DOCTOR") return `Dr. ${parts[parts.length - 1]}`;
   return parts[0];

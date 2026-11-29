@@ -13,14 +13,16 @@ export interface paths {
         };
         /**
          * List appointments
-         * @description Status changes have side effects: CHECKED_IN creates a draft visit, IN_CONSULTATION starts it,
+         * @description Status changes follow services.TRANSITIONS (also when sent with PATCH) and have side effects:
+         *     CHECKED_IN stamps the arrival time and creates a draft visit, IN_CONSULTATION starts it,
          *     CANCELLED/NO_SHOW discard a draft that only has vitals.
          */
         get: operations["appointments_list"];
         put?: never;
         /**
          * Create a appointment
-         * @description Status changes have side effects: CHECKED_IN creates a draft visit, IN_CONSULTATION starts it,
+         * @description Status changes follow services.TRANSITIONS (also when sent with PATCH) and have side effects:
+         *     CHECKED_IN stamps the arrival time and creates a draft visit, IN_CONSULTATION starts it,
          *     CANCELLED/NO_SHOW discard a draft that only has vitals.
          */
         post: operations["appointments_create"];
@@ -39,13 +41,15 @@ export interface paths {
         };
         /**
          * Get one appointment
-         * @description Status changes have side effects: CHECKED_IN creates a draft visit, IN_CONSULTATION starts it,
+         * @description Status changes follow services.TRANSITIONS (also when sent with PATCH) and have side effects:
+         *     CHECKED_IN stamps the arrival time and creates a draft visit, IN_CONSULTATION starts it,
          *     CANCELLED/NO_SHOW discard a draft that only has vitals.
          */
         get: operations["appointments_retrieve"];
         /**
          * Replace a appointment
-         * @description Status changes have side effects: CHECKED_IN creates a draft visit, IN_CONSULTATION starts it,
+         * @description Status changes follow services.TRANSITIONS (also when sent with PATCH) and have side effects:
+         *     CHECKED_IN stamps the arrival time and creates a draft visit, IN_CONSULTATION starts it,
          *     CANCELLED/NO_SHOW discard a draft that only has vitals.
          */
         put: operations["appointments_update"];
@@ -55,10 +59,75 @@ export interface paths {
         head?: never;
         /**
          * Update part of a appointment
-         * @description Status changes have side effects: CHECKED_IN creates a draft visit, IN_CONSULTATION starts it,
+         * @description Status changes follow services.TRANSITIONS (also when sent with PATCH) and have side effects:
+         *     CHECKED_IN stamps the arrival time and creates a draft visit, IN_CONSULTATION starts it,
          *     CANCELLED/NO_SHOW discard a draft that only has vitals.
          */
         patch: operations["appointments_partial_update"];
+        trace?: never;
+    };
+    "/api/appointments/{id}/transition/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move an appointment to its next status
+         * @description Allowed: REQUESTED to CONFIRMED or CANCELLED; CONFIRMED to CHECKED_IN, CANCELLED or NO_SHOW;
+         *     CHECKED_IN to IN_CONSULTATION, CANCELLED or NO_SHOW; IN_CONSULTATION to COMPLETED. Only the
+         *     appointment's doctor moves it to IN_CONSULTATION (which starts or returns its visit, see
+         *     visit_id) or COMPLETED. Anything else is a 400.
+         */
+        post: operations["appointments_transition_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/appointments/slots/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A doctor's free slots on a day
+         * @description From the doctor's weekly schedule in the clinic's slot length, minus bookings that aren't
+         *     cancelled and minus times already past. Empty on days off.
+         */
+        get: operations["appointments_slots_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/appointments/walk-in/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check in a walk-in patient now
+         * @description Receptionists. Checked in at once with the next token for that doctor (and a draft visit).
+         */
+        post: operations["appointments_walk_in_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/audit-logs/": {
@@ -1039,6 +1108,222 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/portal/appointments/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Own appointments (newest day first). POST requests one; cancel it before checking in. */
+        get: operations["portal_appointments_list"];
+        put?: never;
+        /** @description Own appointments (newest day first). POST requests one; cancel it before checking in. */
+        post: operations["portal_appointments_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/appointments/{id}/cancel/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel one of my appointments
+         * @description Only requested or confirmed ones; once checked in, ask at the desk.
+         */
+        post: operations["portal_appointments_cancel_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/doctors/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Doctors a patient can book, with the weekdays they work. */
+        get: operations["portal_doctors_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/documents/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Own uploads and the clinic's documents. Patients may delete only what they uploaded. */
+        get: operations["portal_documents_list"];
+        put?: never;
+        /** @description Own uploads and the clinic's documents. Patients may delete only what they uploaded. */
+        post: operations["portal_documents_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/documents/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Own uploads and the clinic's documents. Patients may delete only what they uploaded. */
+        delete: operations["portal_documents_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/documents/{id}/download/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download one of my documents
+         * @description Own uploads and the clinic's documents. Patients may delete only what they uploaded.
+         */
+        get: operations["portal_documents_download_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/documents/{id}/thumbnail/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Small preview of an image document
+         * @description Own uploads and the clinic's documents. Patients may delete only what they uploaded.
+         */
+        get: operations["portal_documents_thumbnail_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/me/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description GET the patient's details; PATCH phone, email, address, city or the emergency contact. */
+        get: operations["portal_me_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description GET the patient's details; PATCH phone, email, address, city or the emergency contact. */
+        patch: operations["portal_me_partial_update"];
+        trace?: never;
+    };
+    "/api/portal/prescriptions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Prescriptions of completed visits that have medicines. Download through pdf_url. */
+        get: operations["portal_prescriptions_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/slots/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Free slots of a doctor on a day (same rules as for the clinic). */
+        get: operations["portal_slots_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/visits/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Completed visits only, newest first. Drafts and other patients' visits are 404. */
+        get: operations["portal_visits_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portal/visits/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Completed visits only, newest first. Drafts and other patients' visits are 404. */
+        get: operations["portal_visits_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/prescription-templates/": {
         parameters: {
             query?: never;
@@ -1184,6 +1469,26 @@ export interface paths {
          *     Every request is written to the audit log as an export.
          */
         get: operations["prescriptions_pdf_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/queue/today/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Today's queue, grouped by status
+         * @description ?doctor= narrows it to one doctor; a doctor without it gets their own queue.
+         */
+        get: operations["queue_today_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1544,6 +1849,11 @@ export interface components {
             source?: components["schemas"]["SourceEnum"];
             reason?: string;
             readonly visit_id: number | null;
+            /**
+             * Format: date-time
+             * @description When the patient arrived (the queue's wait time counts from here).
+             */
+            readonly checked_in_at: string | null;
             readonly created_by: number | null;
             /** Format: date-time */
             readonly created_at: string;
@@ -2304,6 +2614,18 @@ export interface components {
             emergency_contact_phone?: string;
             allergies?: components["schemas"]["AllergyRequest"][];
         };
+        /**
+         * @description Only phone, email, address, city and the emergency contact can be changed here; the clinic
+         *     keeps everything else (name, date of birth...).
+         */
+        PatchedPortalProfileRequest: {
+            phone?: string;
+            email?: string;
+            address?: string;
+            city?: string;
+            emergency_contact_name?: string;
+            emergency_contact_phone?: string;
+        };
         /** @description A visit's prescription with its items. Sending `items` replaces all lines. */
         PatchedPrescriptionRequest: {
             visit?: number;
@@ -2547,10 +2869,163 @@ export interface components {
             complaint: string;
             status: string | null;
         };
+        PortalAllergy: {
+            substance: string;
+            severity: string;
+        };
+        PortalAllergyRequest: {
+            substance: string;
+            severity: string;
+        };
+        /**
+         * @description A booking request: doctor, date, a free slot from /portal/slots/ and a reason. It starts as
+         *     REQUESTED; the clinic confirms it.
+         */
+        PortalAppointment: {
+            readonly id: number;
+            doctor: number;
+            readonly doctor_name: string;
+            /** Format: date */
+            date: string;
+            /** Format: time */
+            start_time: string;
+            /** Format: time */
+            readonly end_time: string;
+            readonly status: components["schemas"]["AppointmentStatusEnum"];
+            /** @description Assigned automatically when confirmed or checked in. */
+            readonly token_number: number | null;
+            reason?: string;
+            readonly source: components["schemas"]["SourceEnum"];
+            readonly can_cancel: boolean;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        /**
+         * @description A booking request: doctor, date, a free slot from /portal/slots/ and a reason. It starts as
+         *     REQUESTED; the clinic confirms it.
+         */
+        PortalAppointmentRequest: {
+            doctor: number;
+            /** Format: date */
+            date: string;
+            /** Format: time */
+            start_time: string;
+            reason?: string;
+        };
+        PortalDiagnosis: {
+            description: string;
+            kind: string;
+        };
+        PortalDoctor: {
+            readonly id: number;
+            readonly full_name: string;
+            readonly qualification: string;
+            readonly specialization: string;
+            /** @description Weekdays (0 = Monday) the doctor works and the clinic is open. */
+            readonly working_days: number[];
+        };
+        /**
+         * @description The patient's documents: their own uploads and the clinic's. Upload with multipart; files are
+         *     read only through download_url / thumbnail_url (checked against the signed-in patient).
+         */
+        PortalDocument: {
+            readonly id: number;
+            title: string;
+            category?: components["schemas"]["CategoryEnum"];
+            readonly file_name: string;
+            readonly file_size: number | null;
+            readonly download_url: string;
+            readonly thumbnail_url: string | null;
+            readonly uploaded_by_patient: boolean;
+            readonly uploaded_by_name: string;
+            readonly can_delete: boolean;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        /**
+         * @description The patient's documents: their own uploads and the clinic's. Upload with multipart; files are
+         *     read only through download_url / thumbnail_url (checked against the signed-in patient).
+         */
+        PortalDocumentRequest: {
+            title: string;
+            category?: components["schemas"]["CategoryEnum"];
+            /** Format: binary */
+            file: string;
+        };
         /** @description A freshly issued portal login. The password is shown once. */
         PortalLogin: {
             username: string;
             temp_password: string;
+        };
+        PortalMedicine: {
+            drug_name?: string;
+            /** @description e.g. 1 tablet, 5 ml */
+            dose?: string;
+            /** @description morning-afternoon-night, e.g. 1-0-1 */
+            frequency?: string;
+            timing?: components["schemas"]["TimingEnum"];
+            duration_days?: number | null;
+            instructions?: string;
+        };
+        /** @description pdf_url is the Phase 10 endpoint, which lets a patient download only their own. */
+        PortalPrescription: {
+            readonly id: number;
+            visit: number;
+            /** Format: date */
+            readonly date: string;
+            readonly doctor_name: string;
+            readonly diagnoses: string[];
+            readonly items: components["schemas"]["PortalMedicine"][];
+            readonly pdf_url: string;
+        };
+        /**
+         * @description Only phone, email, address, city and the emergency contact can be changed here; the clinic
+         *     keeps everything else (name, date of birth...).
+         */
+        PortalProfile: {
+            readonly patient_id: string;
+            readonly first_name: string;
+            readonly last_name: string;
+            readonly full_name: string;
+            /** Format: date */
+            readonly date_of_birth: string;
+            readonly age: number;
+            readonly gender: components["schemas"]["GenderEnum"];
+            readonly blood_group: components["schemas"]["BloodGroupEnum"];
+            phone: string;
+            email?: string;
+            address?: string;
+            city?: string;
+            emergency_contact_name?: string;
+            emergency_contact_phone?: string;
+            readonly photo_url: string | null;
+            readonly allergies: components["schemas"]["PortalAllergy"][];
+        };
+        PortalProgress: {
+            complaint_text: string;
+            status: string;
+        };
+        /**
+         * @description A completed visit in plain terms. No private notes, no review of systems, no body map or
+         *     systemic findings: the examination appears only as its general summary line.
+         */
+        PortalVisit: {
+            readonly id: number;
+            /** Format: date */
+            readonly date: string;
+            visit_type?: components["schemas"]["VisitTypeEnum"];
+            readonly doctor_name: string;
+            readonly complaints: string[];
+            readonly progress: components["schemas"]["PortalProgress"][];
+            readonly diagnoses: components["schemas"]["PortalDiagnosis"][];
+            readonly vitals: components["schemas"]["KeyVitals"] | null;
+            readonly examination_summary: string;
+            investigations_advised?: string;
+            advice?: string;
+            /** Format: date */
+            follow_up_date?: string | null;
+            readonly prescription_id: number | null;
+            readonly medicines: components["schemas"]["PortalMedicine"][];
         };
         /** @description A visit's prescription with its items. Sending `items` replaces all lines. */
         Prescription: {
@@ -2652,6 +3127,48 @@ export interface components {
             treatments_tried?: string;
             narrative?: string;
         };
+        /** @description Today's appointments for the queue board. booked = confirmed, not arrived yet. */
+        Queue: {
+            /** Format: date */
+            date: string;
+            /** Format: date-time */
+            now: string;
+            booked: components["schemas"]["QueueEntry"][];
+            waiting: components["schemas"]["QueueEntry"][];
+            in_consultation: components["schemas"]["QueueEntry"][];
+            done: components["schemas"]["QueueEntry"][];
+            counts: components["schemas"]["QueueCounts"];
+        };
+        QueueCounts: {
+            requested: number;
+            no_show: number;
+            cancelled: number;
+        };
+        QueueEntry: {
+            id: number;
+            token_number: number | null;
+            status: components["schemas"]["AppointmentStatusEnum"];
+            source: components["schemas"]["SourceEnum"];
+            patient: number;
+            patient_name: string;
+            patient_code: string;
+            doctor: number;
+            doctor_name: string;
+            /** Format: time */
+            start_time: string;
+            reason: string;
+            visit_id: number | null;
+            vitals_done: boolean;
+            /** Format: date-time */
+            checked_in_at: string | null;
+            /** Format: date-time */
+            waiting_since: string | null;
+            /** Format: date-time */
+            consultation_started_at: string | null;
+            /** Format: date-time */
+            completed_at: string | null;
+            wait_minutes: number | null;
+        };
         /**
          * @description * `phone` - phone
          *     * `name` - name
@@ -2697,6 +3214,12 @@ export interface components {
          * @enum {string}
          */
         SeverityEnum: "MILD" | "MODERATE" | "SEVERE";
+        Slot: {
+            /** Format: time */
+            start_time: string;
+            /** Format: time */
+            end_time: string;
+        };
         /**
          * @description * `NEVER` - Never
          *     * `FORMER` - Former
@@ -2857,6 +3380,9 @@ export interface components {
          * @enum {string}
          */
         TimingEnum: "BEFORE_FOOD" | "AFTER_FOOD" | "ANY";
+        TransitionRequest: {
+            to: components["schemas"]["AppointmentStatusEnum"];
+        };
         /**
          * @description * `better` - better
          *     * `worse` - worse
@@ -3121,6 +3647,12 @@ export interface components {
             /** Format: decimal */
             height_cm?: string | null;
         };
+        WalkInRequest: {
+            patient: number;
+            doctor: number;
+            /** @default  */
+            reason: string;
+        };
         /**
          * @description * `0` - Monday
          *     * `1` - Tuesday
@@ -3286,6 +3818,95 @@ export interface operations {
         };
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Appointment"];
+                };
+            };
+        };
+    };
+    appointments_transition_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this appointment. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransitionRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["TransitionRequest"];
+                "multipart/form-data": components["schemas"]["TransitionRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Appointment"];
+                };
+            };
+            /** @description No response body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No response body */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    appointments_slots_list: {
+        parameters: {
+            query: {
+                date: string;
+                doctor: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Slot"][];
+                };
+            };
+        };
+    };
+    appointments_walk_in_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WalkInRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["WalkInRequest"];
+                "multipart/form-data": components["schemas"]["WalkInRequest"];
+            };
+        };
+        responses: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5403,6 +6024,340 @@ export interface operations {
             };
         };
     };
+    portal_appointments_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalAppointment"][];
+                };
+            };
+        };
+    };
+    portal_appointments_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortalAppointmentRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PortalAppointmentRequest"];
+                "multipart/form-data": components["schemas"]["PortalAppointmentRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalAppointment"];
+                };
+            };
+        };
+    };
+    portal_appointments_cancel_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this appointment. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalAppointment"];
+                };
+            };
+            /** @description No response body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    portal_doctors_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalDoctor"][];
+                };
+            };
+        };
+    };
+    portal_documents_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalDocument"][];
+                };
+            };
+        };
+    };
+    portal_documents_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["PortalDocumentRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PortalDocumentRequest"];
+                "application/json": components["schemas"]["PortalDocumentRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalDocument"];
+                };
+            };
+        };
+    };
+    portal_documents_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this patient document. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    portal_documents_download_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this patient document. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+        };
+    };
+    portal_documents_thumbnail_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this patient document. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            /** @description No response body */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    portal_me_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalProfile"];
+                };
+            };
+        };
+    };
+    portal_me_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedPortalProfileRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedPortalProfileRequest"];
+                "multipart/form-data": components["schemas"]["PatchedPortalProfileRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalProfile"];
+                };
+            };
+        };
+    };
+    portal_prescriptions_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalPrescription"][];
+                };
+            };
+        };
+    };
+    portal_slots_list: {
+        parameters: {
+            query: {
+                date: string;
+                doctor: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Slot"][];
+                };
+            };
+        };
+    };
+    portal_visits_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalVisit"][];
+                };
+            };
+        };
+    };
+    portal_visits_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this visit. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalVisit"];
+                };
+            };
+        };
+    };
     prescription_templates_list: {
         parameters: {
             query?: {
@@ -5766,6 +6721,27 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    queue_today_retrieve: {
+        parameters: {
+            query?: {
+                doctor?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Queue"];
+                };
             };
         };
     };

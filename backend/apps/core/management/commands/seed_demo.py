@@ -623,6 +623,9 @@ class Command(BaseCommand):
             slots = self.slots(doctor, today) or [T(10, 0), T(10, 15), T(10, 30), T(10, 45), T(11, 0), T(11, 15)]
             scenario = self.rng.choice(SCENARIOS)
             appt = self.book(patient, doctor, today, slots[index], status, source, scenario["complaints"][0][0])
+            if status in ("CHECKED_IN", "IN_CONSULTATION", "COMPLETED"):  # arrived a little early
+                appt.checked_in_at = self.aware(today, slots[index], -self.rng.randint(2, 10))
+                appt.save(update_fields=["checked_in_at", "updated_at"])
             if status in ("COMPLETED", "IN_CONSULTATION"):
                 # Today's visits are treated as new problems (no previous_visit link).
                 self.create_visit(patient, doctor, appt, scenario, None, completed=status == "COMPLETED")
