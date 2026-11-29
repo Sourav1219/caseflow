@@ -10,11 +10,13 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate, GENDERS, labelOf, SEVERITIES } from "@/lib/patients/format";
 import type { Patient } from "@/lib/patients/types";
-import { WIZARD_STEPS } from "@/lib/visits/clinical";
+import type { WizardStep } from "@/lib/visits/clinical";
 import type { VisitDetail, VisitRow } from "@/lib/visits/types";
 import { cn } from "@/lib/utils";
 
 interface StepperProps {
+  /** The full wizard or the follow-up one; shown numbered by position. */
+  steps: WizardStep[];
   current: number;
   done: Set<number>;
   attention: Map<number, string[]>;
@@ -37,8 +39,13 @@ function Circle({ number, current, done }: { number: number; current: boolean; d
   );
 }
 
-export function Stepper({ current, done, attention, onJump, locked }: StepperProps) {
-  const progress = (current - 1) / (WIZARD_STEPS.length - 1);
+export function Stepper({ steps, current, done, attention, onJump, locked }: StepperProps) {
+  const progress =
+    Math.max(
+      0,
+      steps.findIndex((step) => step.number === current),
+    ) /
+    (steps.length - 1);
   return (
     <>
       {/* lg and up: vertical, with a progress line that fills as you move on */}
@@ -52,7 +59,7 @@ export function Stepper({ current, done, attention, onJump, locked }: StepperPro
             animate={{ scaleY: progress }}
             transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
           />
-          {WIZARD_STEPS.map((step) => {
+          {steps.map((step, index) => {
             const isCurrent = step.number === current;
             const isDone = done.has(step.number);
             const needs = attention.get(step.number);
@@ -67,7 +74,7 @@ export function Stepper({ current, done, attention, onJump, locked }: StepperPro
                 >
                   {/* Opaque base: in dark mode the chip fill is translucent and the line would show through */}
                   <span className="shrink-0 rounded-full bg-card">
-                    <Circle number={step.number} current={isCurrent} done={isDone} />
+                    <Circle number={index + 1} current={isCurrent} done={isDone} />
                   </span>
                   <span className="min-w-0">
                     <span
@@ -98,7 +105,7 @@ export function Stepper({ current, done, attention, onJump, locked }: StepperPro
       {/* Below lg: a scrolling row */}
       <nav aria-label="Case steps" className="-mx-1 overflow-x-auto pb-1 lg:hidden">
         <ol className="flex w-max gap-1.5 px-1">
-          {WIZARD_STEPS.map((step) => {
+          {steps.map((step, index) => {
             const isCurrent = step.number === current;
             const isDone = done.has(step.number);
             return (
@@ -121,7 +128,7 @@ export function Stepper({ current, done, attention, onJump, locked }: StepperPro
                       isDone ? "bg-accent-soft text-accent-text" : "bg-subtle",
                     )}
                   >
-                    {isDone ? <CheckIcon className="size-3" /> : step.number}
+                    {isDone ? <CheckIcon className="size-3" /> : index + 1}
                   </span>
                   {step.short}
                 </button>

@@ -105,6 +105,10 @@ class Visit(TimeStampedModel):
         "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="follow_ups"
     )
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
+    follow_up_form = models.BooleanField(
+        default=False,
+        help_text="Recorded with the short follow-up wizard (the doctor chose Start follow-up).",
+    )
     started_at = models.DateTimeField(
         null=True, blank=True, help_text="When the doctor actually started the consultation (not check-in)."
     )

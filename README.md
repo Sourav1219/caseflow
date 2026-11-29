@@ -150,6 +150,10 @@ R = read, W = create/update, — = no access. Lists are paginated (`?page=`, `?p
 | `visits/{id}/history/` (GET / PUT: the patient's past, family, social history and medications; PUT also snapshots it on the visit) | RW | — | R | — |
 | `POST visits/{id}/complete/` (needs vitals, a chief complaint and a diagnosis, else 400 with `missing`; then read-only, edits return 409) | W | — | — | — |
 | `visits/{id}/vitals/` (GET / PUT / PATCH) | RW | RW | R | — |
+| `GET patients/{id}/visits/` (completed visits, newest first, compact) | R | — | R | — |
+| `POST patients/{id}/visits/follow-up/` (draft follow-up of the latest completed visit, complaints marked Same: 200 / 201; 400 if none) | W | — | — | — |
+| `GET visits/compare/?a=&b=` (both visits and the differences, older first; 400 if different patients) | R | — | R | — |
+| `GET patients/{id}/vitals-history/` (BP, pulse, weight, BMI, SpO₂ over time) | R | R | R | — |
 | `prescriptions/` (items nested) | RW | — | R | — |
 | `prescription-templates/` (own only) | RW | — | — | — |
 | `drugs/` (search `name`) | R | R | RW | — |
@@ -190,6 +194,7 @@ pnpm gen:api          # regenerate src/types/api.d.ts from the running Django (h
 - **Navigation:** sidebar items, page titles and the placeholder pages all come from `src/config/nav.ts`. A later screen is a new `page.tsx` at the same path (mark its nav item `built`).
 - **Patient screens:** `src/components/patients/` is shared by reception, doctors and (read-only) admins; what each role sees comes from `src/lib/patients/access.ts`.
 - **Case wizard:** `/doctor/visits/{id}` (`src/components/visits/`, reference data in `src/lib/visits/clinical.ts`). Start it from a patient's profile ("Start case") or resume from Drafts. Each step autosaves its own section 1.5 s after the last change (Ctrl+S saves now; Ctrl+→ / Ctrl+← change step). Voice dictation needs a browser with the Web Speech API (Chrome, Edge, Safari); elsewhere the mic button is hidden.
+- **Visits and follow-ups:** a patient's **Visits** tab is a timeline; tick two visits to compare them. "Open record" shows the read-only case sheet, which prints cleanly (private notes are not printed). **Start follow-up** opens a five-step wizard (Vitals, Progress, Examination, Diagnosis, Review). The Overview tab charts blood pressure, weight and SpO₂.
 - **Client IP:** `src/instrumentation.ts` removes any `X-Forwarded-For` sent by a client, so Django's audit log and login limit see the real address. Behind your own reverse proxy that sets the header, set `TRUST_FORWARDED_FOR=1`.
 
 ## Tests

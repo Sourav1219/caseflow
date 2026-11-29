@@ -16,9 +16,15 @@ from rest_framework.serializers import BaseSerializer
 
 from apps.audit.mixins import AuditedViewSetMixin, log_action
 from apps.audit.models import AuditLog
-from apps.cases.models import Visit, Vitals
+from apps.cases import compare as visit_compare
 from apps.cases import services as visit_services
-from apps.cases.serializers import VisitDetailSerializer, VitalsSerializer
+from apps.cases.models import Visit, Vitals
+from apps.cases.serializers import (
+    VisitDetailSerializer,
+    VisitSummarySerializer,
+    VitalsPointSerializer,
+    VitalsSerializer,
+)
 from apps.core.permissions import (
     ADMIN,
     CLINICAL_ROLES,
@@ -86,8 +92,12 @@ class PatientViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Patient]):
     def get_permissions(self) -> list[BasePermission]:
         if self.action == "reset_portal_password":
             return [role_access(read=(), write=(RECEPTIONIST, ADMIN))()]
-        if self.action == "start_visit":
+        if self.action in ("start_visit", "follow_up"):
             return [role_access(read=(), write=(DOCTOR,))()]
+        if self.action == "visit_list":  # clinical notes: never receptionists
+            return [role_access(read=CLINICAL_ROLES, write=())()]
+        if self.action == "vitals_history":  # vitals only, so every staff role
+            return [role_access(read=STAFF_ROLES, write=())()]
         if self.action == "photo":  # staff, or the patient the photo belongs to
             return [role_access(read=(*STAFF_ROLES, PATIENT), write=())(), IsOwnPatientRecord()]
         return super().get_permissions()
@@ -126,6 +136,42 @@ class PatientViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Patient]):
             log_action(request, AuditLog.Action.CREATE, instance=visit, patient=patient)
         data = VisitDetailSerializer(Visit.objects.get(pk=visit.pk), context={"request": request}).data
         return Response(data, status=201 if created else 200)
+
+    @extend_schema(tags=["Visits"], summary="The patient's completed visits, newest first",
+                   responses={200: VisitSummarySerializer(many=True)})
+    @action(detail=True, methods=["get"], url_path="visits", pagination_class=None, filter_backends=[])
+    def visit_list(self, request: Request, pk: str | None = None) -> Response:
+        """Doctors and admins. Compact rows for the timeline (not paginated)."""
+        patient = self.get_object()
+        visits = (
+            Visit.objects.filter(patient=patient, status=Visit.Status.COMPLETED)
+            .select_related("doctor", "vitals")
+            .prefetch_related("chief_complaints", "complaint_progress", "diagnoses")
+            .order_by("-completed_at", "-pk")
+        )
+        log_action(request, AuditLog.Action.VIEW, instance=patient, patient=patient, details={"event": "visits"})
+        return Response(VisitSummarySerializer(visits, many=True).data)
+
+    @extend_schema(tags=["Visits"], summary="Start (or resume) a follow-up of the last completed visit",
+                   request=None, responses={200: VisitDetailSerializer, 201: VisitDetailSerializer})
+    @action(detail=True, methods=["post"], url_path="visits/follow-up")
+    def follow_up(self, request: Request, pk: str | None = None) -> Response:
+        """Doctors only. A DRAFT follow-up linked to the latest completed visit, with each of its active
+        complaints marked "Same" (201). Today's draft is reused (200). 400 if never seen before."""
+        patient = self.get_object()
+        visit, created = visit_services.start_follow_up(patient, request.user)
+        if created:
+            log_action(request, AuditLog.Action.CREATE, instance=visit, patient=patient)
+        data = VisitDetailSerializer(Visit.objects.get(pk=visit.pk), context={"request": request}).data
+        return Response(data, status=201 if created else 200)
+
+    @extend_schema(tags=["Visits"], summary="Vitals over time (BP, pulse, weight, BMI, SpO2)",
+                   responses={200: VitalsPointSerializer(many=True)})
+    @action(detail=True, methods=["get"], url_path="vitals-history", pagination_class=None, filter_backends=[])
+    def vitals_history(self, request: Request, pk: str | None = None) -> Response:
+        """Every staff role. Oldest first, one point per visit that recorded any of these."""
+        patient = self.get_object()
+        return Response(VitalsPointSerializer(visit_compare.vitals_history(patient), many=True).data)
 
     @extend_schema(tags=["Patients"], summary="Issue a new temporary portal password", request=None,
                    responses={200: PortalLoginSerializer})

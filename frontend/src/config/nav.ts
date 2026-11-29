@@ -152,6 +152,7 @@ const EXTRA_TITLES: Record<string, { label: string; icon: LucideIcon }> = {
 /** Pages that live outside the sidebar's sections, matched by pattern. */
 const PATTERN_TITLES: { pattern: RegExp; label: string }[] = [
   { pattern: /^\/doctor\/visits\/\d+$/, label: "Case" },
+  { pattern: /^\/admin\/visits\/\d+$/, label: "Visit" },
 ];
 
 /** The nav item for this path: the longest matching href ("/doctor" only matches itself). */
@@ -167,6 +168,7 @@ export function subPageTitle(role: Role, pathname: string): string | undefined {
   const item = activeItem(role, pathname);
   if (!item || item.href === pathname) return undefined;
   if (/\/\d+\/edit$/.test(pathname)) return "Edit";
+  if (/\/\d+\/compare$/.test(pathname)) return "Compare";
   return /\/\d+$/.test(pathname) ? "Profile" : undefined;
 }
 

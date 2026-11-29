@@ -12,6 +12,7 @@ import {
   MessageSquareTextIcon,
   NotebookPenIcon,
   StethoscopeIcon,
+  TrendingUpIcon,
   type LucideIcon,
 } from "lucide-react";
 
@@ -37,6 +38,27 @@ export const WIZARD_STEPS: WizardStep[] = [
 
 export const LAST_STEP = WIZARD_STEPS.length;
 
+/**
+ * The follow-up wizard is a shorter list of the same steps. Each keeps its number from the full wizard
+ * (so ?step= and the server's step numbers mean the same thing) and is shown by its position, 1 to 5.
+ */
+export const FOLLOW_UP_STEPS: WizardStep[] = [
+  WIZARD_STEPS[0],
+  { number: 2, title: "Progress since the last visit", short: "Progress", icon: TrendingUpIcon },
+  WIZARD_STEPS[5],
+  WIZARD_STEPS[6],
+  WIZARD_STEPS[7],
+];
+
+export const stepsFor = (followUp: boolean) => (followUp ? FOLLOW_UP_STEPS : WIZARD_STEPS);
+
+export const PROGRESS_STATUSES = [
+  { value: "IMPROVED", label: "Improved" },
+  { value: "SAME", label: "Same" },
+  { value: "WORSE", label: "Worse" },
+  { value: "RESOLVED", label: "Resolved" },
+] as const;
+
 /** Steps that already hold data (same rules as the backend's Drafts list). */
 export function stepsDone(visit: VisitDetail, ros: RosData): Set<number> {
   const vitals = visit.vitals;
@@ -52,7 +74,10 @@ export function stepsDone(visit: VisitDetail, ros: RosData): Set<number> {
   ] as const;
   const done = new Set<number>();
   if (vitals && vitalKeys.some((key) => vitals[key] !== null && vitals[key] !== undefined)) done.add(1);
-  if (visit.chief_complaints?.length) done.add(2);
+  // On a follow-up the carried-over rows exist from the start, so only a change counts.
+  const progressRecorded =
+    visit.follow_up_form && visit.complaint_progress?.some((row) => row.status !== "SAME" || row.note);
+  if (visit.chief_complaints?.length || progressRecorded) done.add(2);
   if (visit.present_illness) done.add(3);
   if (visit.history_reviewed_at) done.add(4);
   if (Object.values(ros).some((entry) => entry.positives.length || entry.negatives.length)) done.add(5);

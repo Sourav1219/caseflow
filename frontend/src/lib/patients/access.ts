@@ -16,11 +16,17 @@ export function usePatientAccess() {
     profile: (id: number | string) => `${home}/patients/${id}`,
     edit: (id: number | string) => `${home}/patients/${id}/edit`,
     newPatient: `${home}/new-patient`,
+    /** A visit's record (a doctor's drafts open in the wizard at the same address). */
+    visit: (id: number | string) => `${home}/visits/${id}`,
+    compare: (patientId: number, a: number, b: number) =>
+      `${home}/patients/${patientId}/compare?a=${a}&b=${b}`,
     /** Register and edit demographics. */
     canRegister: role === "DOCTOR" || role === "RECEPTIONIST",
     /** Past conditions, surgeries, medications and the rest of the medical history. */
     canSeeHistory: role === "DOCTOR" || role === "ADMIN",
     canEditHistory: role === "DOCTOR",
+    /** Past visits and their clinical notes. */
+    canSeeVisits: role === "DOCTOR" || role === "ADMIN",
     /** Open the case wizard for this patient (today's draft or a new one). */
     canStartCase: role === "DOCTOR",
     canResetPortalPassword: role === "RECEPTIONIST" || role === "ADMIN",

@@ -5,7 +5,8 @@
  * The step lives in the URL (?step=3) so a reload stays put. Moving between steps saves first and slides
  * the new step in (200 ms, opacity only for reduced motion); nothing animates while typing.
  * Keys: Ctrl+→ / Ctrl+← next / previous step (not inside a text box, where they move by word),
- * Ctrl+S (or ⌘S) saves now. A completed visit opens as its read-only summary.
+ * Ctrl+S (or ⌘S) saves now. A follow-up uses the shorter step list. A visit that is already completed
+ * when opened shows its record instead.
  */
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
@@ -20,7 +21,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { Kbd } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate } from "@/lib/patients/format";
-import { LAST_STEP, WIZARD_STEPS, missingByStep, stepsDone } from "@/lib/visits/clinical";
+import { LAST_STEP, missingByStep, stepsDone, stepsFor, type WizardStep } from "@/lib/visits/clinical";
 import { readRos, type VisitDetail } from "@/lib/visits/types";
 
 import { AutosaveChip, AutosaveProvider, useAutosave } from "./autosave";
@@ -29,10 +30,12 @@ import { ExaminationStep } from "./steps/examination-step";
 import { HistoryStep } from "./steps/history-step";
 import { PlanStep } from "./steps/plan-step";
 import { PresentIllnessStep } from "./steps/present-illness-step";
+import { ProgressStep } from "./steps/progress-step";
 import { ReviewStep } from "./steps/review-step";
 import { SystemsStep } from "./steps/systems-step";
 import { VitalsStep } from "./steps/vitals-step";
 import { useLastVisit, useVisit } from "./use-visit";
+import { VisitRecord } from "./visit-record";
 import { Stepper, SummaryRail, SummaryStrip } from "./wizard-chrome";
 
 export function VisitWizard({ id }: { id: number }) {
@@ -45,10 +48,8 @@ export function VisitWizard({ id }: { id: number }) {
   );
 }
 
-const clampStep = (value: string | null) => {
-  const step = Number(value);
-  return Number.isInteger(step) && step >= 1 && step <= LAST_STEP ? step : 1;
-};
+const clampStep = (steps: WizardStep[], value: string | null) =>
+  steps.find((step) => step.number === Number(value))?.number ?? steps[0].number;
 
 function Wizard({ id }: { id: number }) {
   const visitQuery = useVisit(id);
@@ -58,7 +59,13 @@ function Wizard({ id }: { id: number }) {
     if (visitQuery.error.status === 404) return <VisitNotFound />;
     return <PatientLoadError error={visitQuery.error} />;
   }
-  return <LoadedWizard visit={visitQuery.data} />;
+  return <Opened key={visitQuery.data.id} visit={visitQuery.data} />;
+}
+
+/** Decided once per visit, so completing it in the wizard still plays the success animation. */
+function Opened({ visit }: { visit: VisitDetail }) {
+  const [wasCompleted] = useState(() => visit.status === "COMPLETED");
+  return wasCompleted ? <VisitRecord id={visit.id} /> : <LoadedWizard visit={visit} />;
 }
 
 function LoadedWizard({ visit }: { visit: VisitDetail }) {
@@ -69,7 +76,9 @@ function LoadedWizard({ visit }: { visit: VisitDetail }) {
   const patient = usePatient(visit.patient);
   const lastVisit = useLastVisit(visit.patient, visit.id);
   const locked = visit.status === "COMPLETED";
-  const step = locked ? LAST_STEP : clampStep(params.get("step"));
+  const steps = stepsFor(visit.follow_up_form);
+  const step = locked ? LAST_STEP : clampStep(steps, params.get("step"));
+  const index = steps.findIndex((item) => item.number === step);
   const [direction, setDirection] = useState(1);
   const top = useRef<HTMLDivElement>(null);
 
@@ -78,8 +87,8 @@ function LoadedWizard({ visit }: { visit: VisitDetail }) {
   const attention = missingByStep(visit.missing_for_completion ?? []);
 
   const goTo = useCallback(
-    (next: number) => {
-      if (locked || next < 1 || next > LAST_STEP || next === step) return;
+    (next: number | undefined) => {
+      if (locked || next === undefined || next === step) return;
       void flush();
       setDirection(next > step ? 1 : -1);
       router.replace(`${pathname}?step=${next}`, { scroll: false });
@@ -99,13 +108,14 @@ function LoadedWizard({ visit }: { visit: VisitDetail }) {
       if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
       if (event.target instanceof HTMLTextAreaElement) return; // Ctrl+arrows move by word there
       event.preventDefault();
-      goTo(step + (event.key === "ArrowRight" ? 1 : -1));
+      goTo(steps[index + (event.key === "ArrowRight" ? 1 : -1)]?.number);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [flush, goTo, step]);
+  }, [flush, goTo, index, steps]);
 
-  const meta = WIZARD_STEPS[step - 1];
+  const meta = steps[index];
+  const nextStep = steps[index + 1];
   const started = visit.started_at
     ? new Intl.DateTimeFormat("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false }).format(
         new Date(visit.started_at),
@@ -140,14 +150,21 @@ function LoadedWizard({ visit }: { visit: VisitDetail }) {
       </header>
 
       <div className="grid gap-6 lg:grid-cols-[12.5rem_minmax(0,1fr)] xl:grid-cols-[12.5rem_minmax(0,1fr)_16rem]">
-        <Stepper current={step} done={done} attention={attention} onJump={goTo} locked={locked} />
+        <Stepper
+          steps={steps}
+          current={step}
+          done={done}
+          attention={attention}
+          onJump={goTo}
+          locked={locked}
+        />
 
         <div className="min-w-0 space-y-4">
           <SummaryStrip visit={visit} patient={patient.data} />
           <div className="flex items-baseline justify-between gap-3">
             <h2 className="font-display text-2xl text-ink-heading">
               <span className="mr-2 font-mono text-sm text-ink-muted">
-                {step}/{LAST_STEP}
+                {index + 1}/{steps.length}
               </span>
               {meta.title}
             </h2>
@@ -168,12 +185,17 @@ function LoadedWizard({ visit }: { visit: VisitDetail }) {
 
           {locked ? null : (
             <div className="flex items-center justify-between gap-3 border-t border-line-soft pt-4">
-              <Button type="button" variant="ghost" disabled={step === 1} onClick={() => goTo(step - 1)}>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={index === 0}
+                onClick={() => goTo(steps[index - 1]?.number)}
+              >
                 <ChevronLeftIcon /> Previous
               </Button>
-              {step < LAST_STEP ? (
-                <Button type="button" variant="outline" onClick={() => goTo(step + 1)}>
-                  {WIZARD_STEPS[step].short} <ChevronRightIcon data-icon="inline-end" />
+              {nextStep ? (
+                <Button type="button" variant="outline" onClick={() => goTo(nextStep.number)}>
+                  {nextStep.short} <ChevronRightIcon data-icon="inline-end" />
                 </Button>
               ) : null}
             </div>
@@ -206,7 +228,7 @@ function StepBody({
     case 1:
       return <VitalsStep visit={visit} />;
     case 2:
-      return <ComplaintsStep visit={visit} />;
+      return visit.follow_up_form ? <ProgressStep visit={visit} /> : <ComplaintsStep visit={visit} />;
     case 3:
       return <PresentIllnessStep visit={visit} />;
     case 4:

@@ -195,8 +195,8 @@ class VisitListSerializer(serializers.ModelSerializer[Visit]):
 
     class Meta:
         model = Visit
-        fields = ["id", "patient", "doctor", "doctor_name", "visit_type", "status", "started_at", "completed_at",
-                  "follow_up_date", "diagnoses", "created_at"]
+        fields = ["id", "patient", "doctor", "doctor_name", "visit_type", "follow_up_form", "status", "started_at",
+                  "completed_at", "follow_up_date", "diagnoses", "created_at"]
 
     def get_doctor_name(self, visit: Visit) -> str:
         return visit.doctor.get_full_name() or visit.doctor.username
@@ -243,12 +243,12 @@ class VisitDetailSerializer(PrivateNotesMixin, serializers.ModelSerializer[Visit
         model = Visit
         fields = [
             "id", "patient", "patient_detail", "doctor", "doctor_name", "appointment", "visit_type",
-            "previous_visit", "status", "started_at", "completed_at", "investigations_advised", "advice",
+            "previous_visit", "follow_up_form", "status", "started_at", "completed_at", "investigations_advised", "advice",
             "follow_up_date", "doctor_private_notes", "prescription_id", "vitals", "chief_complaints",
             "present_illness", "review_of_systems", "examination", "diagnoses", "complaint_progress",
             "history_snapshot", "history_reviewed_at", "missing_for_completion", "created_at", "updated_at",
         ]
-        read_only_fields = ["doctor", "status", "started_at", "completed_at", "history_snapshot",
+        read_only_fields = ["doctor", "follow_up_form", "status", "started_at", "completed_at", "history_snapshot",
                             "history_reviewed_at", "created_at", "updated_at"]
         extra_kwargs = {"appointment": {"required": False}, "previous_visit": {"required": False}}
 
@@ -342,6 +342,100 @@ class VisitDetailSerializer(PrivateNotesMixin, serializers.ModelSerializer[Visit
                     item = {"order": index, **item}
                 rows.append(model(visit=visit, **item))
             model.objects.bulk_create(rows)
+
+
+# ---------- Timeline, comparison and trends ----------
+
+
+class KeyVitalsSerializer(serializers.ModelSerializer[Vitals]):
+    class Meta:
+        model = Vitals
+        fields = ["bp_systolic", "bp_diastolic", "pulse", "temperature_c", "spo2", "weight_kg", "bmi"]
+
+
+class VisitSummarySerializer(serializers.ModelSerializer[Visit]):
+    """One card on the patient's visit timeline."""
+
+    doctor_name = serializers.SerializerMethodField()
+    complaints = serializers.SerializerMethodField()
+    diagnoses = DiagnosisSerializer(many=True, read_only=True)
+    vitals = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Visit
+        fields = ["id", "visit_type", "started_at", "completed_at", "doctor", "doctor_name", "follow_up_date",
+                  "complaints", "diagnoses", "vitals"]
+
+    def get_doctor_name(self, visit: Visit) -> str:
+        return visit.doctor.get_full_name() or visit.doctor.username
+
+    def get_complaints(self, visit: Visit) -> list[str]:
+        return services.active_complaints(visit)
+
+    @extend_schema_field(KeyVitalsSerializer(allow_null=True))
+    def get_vitals(self, visit: Visit) -> dict[str, Any] | None:
+        vitals = getattr(visit, "vitals", None)
+        return KeyVitalsSerializer(vitals).data if vitals else None
+
+
+class VitalsPointSerializer(serializers.Serializer[Any]):
+    visit = serializers.IntegerField()
+    date = serializers.DateTimeField()
+    bp_systolic = serializers.IntegerField(allow_null=True)
+    bp_diastolic = serializers.IntegerField(allow_null=True)
+    pulse = serializers.IntegerField(allow_null=True)
+    weight_kg = serializers.FloatField(allow_null=True)
+    bmi = serializers.FloatField(allow_null=True)
+    spo2 = serializers.IntegerField(allow_null=True)
+
+
+class CompareQuerySerializer(serializers.Serializer[Any]):
+    a = serializers.IntegerField(min_value=1)
+    b = serializers.IntegerField(min_value=1)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if attrs["a"] == attrs["b"]:
+            raise serializers.ValidationError({"b": "Choose two different visits."})
+        return attrs
+
+
+class VitalChangeSerializer(serializers.Serializer[Any]):
+    field = serializers.CharField()
+    a = serializers.FloatField(allow_null=True)
+    b = serializers.FloatField(allow_null=True)
+    delta = serializers.FloatField(allow_null=True)
+    trend = serializers.ChoiceField(choices=["better", "worse", "same"], allow_null=True)
+
+
+class PersistingComplaintSerializer(serializers.Serializer[Any]):
+    complaint = serializers.CharField()
+    status = serializers.CharField(allow_null=True)
+
+
+class ComplaintsDiffSerializer(serializers.Serializer[Any]):
+    new = serializers.ListField(child=serializers.CharField())
+    resolved = serializers.ListField(child=serializers.CharField())
+    persisting = PersistingComplaintSerializer(many=True)
+
+
+class DiagnosesDiffSerializer(serializers.Serializer[Any]):
+    added = DiagnosisSerializer(many=True)
+    removed = DiagnosisSerializer(many=True)
+    unchanged = DiagnosisSerializer(many=True)
+
+
+class VisitDiffSerializer(serializers.Serializer[Any]):
+    vitals = VitalChangeSerializer(many=True)
+    complaints = ComplaintsDiffSerializer()
+    diagnoses = DiagnosesDiffSerializer()
+
+
+class VisitCompareSerializer(serializers.Serializer[Any]):
+    """`a` is the older of the two visits, `b` the newer."""
+
+    a = VisitDetailSerializer()
+    b = VisitDetailSerializer()
+    diff = VisitDiffSerializer()
 
 
 # ---------- Step 4: the patient's past, family and social history, edited inside a visit ----------

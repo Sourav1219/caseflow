@@ -577,6 +577,24 @@
     display: block !important;
     padding: 24px;
   }
+  /* Paper is white whatever the screen theme was; status tints still print. */
+  html:has(.print-slip),
+  body:has(> .print-slip) {
+    background: white !important;
+    color-scheme: light !important; /* beats the inline style set by the theme switcher */
+    print-color-adjust: exact;
+  }
+  /* The visit case sheet (components/visits/case-sheet.tsx): page margins come from @page, and a
+     section is not split across two pages. */
+  body:has(> .print-slip) > .print-slip:has(.case-sheet) {
+    padding: 0;
+  }
+  .case-sheet .case-part {
+    break-inside: avoid;
+  }
+  @page {
+    margin: 14mm;
+  }
 }
 
 /* Every animation respects prefers-reduced-motion (the motion library has its own handling too). */

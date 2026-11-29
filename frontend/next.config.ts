@@ -4,6 +4,9 @@ const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8000";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
+  // The dev badge sat on top of the sidebar's collapse button (bottom left), so a collapsed sidebar
+  // couldn't be opened again. Build and runtime errors still show their overlay.
+  devIndicators: false,
   skipTrailingSlashRedirect: true, // Django API URLs end with a slash
   partialPrefetching: true,
   experimental: {

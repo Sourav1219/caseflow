@@ -29,7 +29,7 @@ from apps.cases.models import (
     Vitals,
     default_ros_data,
 )
-from apps.cases.services import ensure_draft_visit
+from apps.cases.services import active_complaints, ensure_draft_visit
 from apps.clinic.models import ClinicSettings
 from apps.documents.models import PatientDocument
 from apps.patients.models import (
@@ -516,11 +516,11 @@ class Command(BaseCommand):
 
         complaints = scenario["complaints"]
         if is_follow_up:
-            for cc in previous.chief_complaints.all():
+            for text in active_complaints(previous):
                 status = rng.choices(["IMPROVED", "RESOLVED", "SAME", "WORSE"], weights=[45, 30, 18, 7])[0]
-                ComplaintProgress.objects.create(visit=visit, complaint_text=cc.complaint, status=status,
+                ComplaintProgress.objects.create(visit=visit, complaint_text=text, status=status,
                                                  note="" if status in ("IMPROVED", "RESOLVED") else "Review needed")
-            complaints = [("Follow-up review", 0, "")]
+            complaints = []  # a follow-up records progress; chief complaints are only new ones
         for order, (text, value, unit) in enumerate(complaints):
             ChiefComplaint.objects.create(visit=visit, complaint=text, duration_value=value or None,
                                           duration_unit=unit, order=order)

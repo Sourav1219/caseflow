@@ -72,6 +72,44 @@ function Silhouette({ view }: { view: "front" | "back" }) {
   );
 }
 
+function Marker({ number }: { number: number }) {
+  return (
+    <>
+      <circle r={10} className="fill-clay stroke-card [stroke-width:2]" />
+      <text
+        textAnchor="middle"
+        dy="0.35em"
+        className="pointer-events-none fill-paper font-mono text-[10px] font-semibold"
+      >
+        {number}
+      </text>
+    </>
+  );
+}
+
+/** Front and back side by side with the numbered points, for records and printing (not editable). */
+export function BodyFigures({ points }: { points: BodyPoint[] }) {
+  return (
+    <div className="flex gap-4">
+      {(["front", "back"] as const).map((view) => (
+        <figure key={view} className="w-28 text-center">
+          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Body map, ${view} view`} className="w-full">
+            <Silhouette view={view} />
+            {points.map((point, index) =>
+              point.view === view ? (
+                <g key={point.id} transform={`translate(${point.x * W} ${point.y * H})`}>
+                  <Marker number={index + 1} />
+                </g>
+              ) : null,
+            )}
+          </svg>
+          <figcaption className="text-[11px] text-ink-muted capitalize">{view}</figcaption>
+        </figure>
+      ))}
+    </div>
+  );
+}
+
 const newId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 export function BodyMap({
@@ -167,14 +205,7 @@ export function BodyMap({
                 drag.current = null;
               }}
             >
-              <circle r={10} className="fill-clay stroke-card [stroke-width:2]" />
-              <text
-                textAnchor="middle"
-                dy="0.35em"
-                className="pointer-events-none fill-paper font-mono text-[10px] font-semibold"
-              >
-                {numberOf(point.id)}
-              </text>
+              <Marker number={numberOf(point.id)} />
             </g>
           ))}
         </svg>

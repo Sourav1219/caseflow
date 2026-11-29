@@ -8,6 +8,8 @@ import { api } from "@/lib/api";
 import { formatDate, GENDERS, labelOf, MARITAL_STATUSES } from "@/lib/patients/format";
 import type { Patient, Vitals } from "@/lib/patients/types";
 
+import { VitalsTrends } from "./vitals-trends";
+
 function Facts({ title, rows }: { title: string; rows: [string, string][] }) {
   return (
     <Card>
@@ -114,6 +116,7 @@ export function OverviewTab({ patient }: { patient: Patient }) {
         ]}
       />
       <LastVitals patientId={patient.id} />
+      <VitalsTrends patientId={patient.id} />
     </div>
   );
 }

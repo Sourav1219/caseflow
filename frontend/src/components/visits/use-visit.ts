@@ -9,11 +9,14 @@ import { api, type ApiError } from "@/lib/api";
 import type { Paginated } from "@/lib/patients/types";
 import type {
   DraftVisit,
+  VisitCompare,
   VisitDetail,
   VisitHistory,
   VisitHistoryRequest,
   VisitPatch,
   VisitRow,
+  VisitSummary,
+  VitalsPoint,
 } from "@/lib/visits/types";
 
 export const visitKey = (id: number) => ["visit", id] as const;
@@ -83,5 +86,29 @@ export function useDrafts() {
   return useQuery<DraftVisit[], ApiError>({
     queryKey: ["visit-drafts"],
     queryFn: () => api.get<DraftVisit[]>("/api/visits/drafts/"),
+  });
+}
+
+/** Completed visits, newest first (doctors and admins). */
+export function usePatientVisits(patientId: number, enabled = true) {
+  return useQuery<VisitSummary[], ApiError>({
+    queryKey: ["patient", patientId, "visits"],
+    enabled,
+    queryFn: () => api.get<VisitSummary[]>(`/api/patients/${patientId}/visits/`),
+  });
+}
+
+export function useVitalsHistory(patientId: number) {
+  return useQuery<VitalsPoint[], ApiError>({
+    queryKey: ["patient", patientId, "vitals-history"],
+    queryFn: () => api.get<VitalsPoint[]>(`/api/patients/${patientId}/vitals-history/`),
+  });
+}
+
+export function useCompare(a: number, b: number) {
+  return useQuery<VisitCompare, ApiError>({
+    queryKey: ["visit-compare", a, b],
+    enabled: a > 0 && b > 0 && a !== b,
+    queryFn: () => api.get<VisitCompare>("/api/visits/compare/", { params: { a, b } }),
   });
 }

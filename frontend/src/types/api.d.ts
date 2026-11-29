@@ -917,6 +917,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/patients/{id}/visits/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The patient's completed visits, newest first
+         * @description Doctors and admins. Compact rows for the timeline (not paginated).
+         */
+        get: operations["patients_visits_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/patients/{id}/visits/follow-up/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start (or resume) a follow-up of the last completed visit
+         * @description Doctors only. A DRAFT follow-up linked to the latest completed visit, with each of its active
+         *     complaints marked "Same" (201). Today's draft is reused (200). 400 if never seen before.
+         */
+        post: operations["patients_visits_follow_up_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/patients/{id}/visits/start/": {
         parameters: {
             query?: never;
@@ -932,6 +973,26 @@ export interface paths {
          *     at check-in, or creates a new DRAFT visit (201). Either way the consultation clock starts.
          */
         post: operations["patients_visits_start_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/patients/{id}/vitals-history/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Vitals over time (BP, pulse, weight, BMI, SpO2)
+         * @description Every staff role. Oldest first, one point per visit that recorded any of these.
+         */
+        get: operations["patients_vitals_history_list"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1294,6 +1355,27 @@ export interface paths {
         patch: operations["visits_vitals_partial_update"];
         trace?: never;
     };
+    "/api/visits/compare/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare two visits of one patient
+         * @description Both visits in full plus the differences: vital changes, complaints new / resolved /
+         *     persisting, diagnoses added / removed. `a` in the answer is always the older visit.
+         */
+        get: operations["visits_compare_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/visits/drafts/": {
         parameters: {
             query?: never;
@@ -1525,6 +1607,11 @@ export interface components {
          * @enum {string}
          */
         ComplaintProgressStatusEnum: "IMPROVED" | "SAME" | "WORSE" | "RESOLVED" | "NEW";
+        ComplaintsDiff: {
+            new: string[];
+            resolved: string[];
+            persisting: components["schemas"]["PersistingComplaint"][];
+        };
         ConditionItem: {
             id?: number;
             condition: string;
@@ -1554,6 +1641,11 @@ export interface components {
         };
         Detail: {
             detail: string;
+        };
+        DiagnosesDiff: {
+            added: components["schemas"]["Diagnosis"][];
+            removed: components["schemas"]["Diagnosis"][];
+            unchanged: components["schemas"]["Diagnosis"][];
         };
         Diagnosis: {
             readonly id: number;
@@ -1606,6 +1698,8 @@ export interface components {
             doctor: number;
             readonly doctor_name: string;
             visit_type?: components["schemas"]["VisitTypeEnum"];
+            /** @description Recorded with the short follow-up wizard (the doctor chose Start follow-up). */
+            follow_up_form?: boolean;
             status?: components["schemas"]["VisitStatusEnum"];
             /**
              * Format: date-time
@@ -1773,6 +1867,22 @@ export interface components {
             /** Format: date */
             date_given?: string | null;
         };
+        KeyVitals: {
+            /** @description mmHg */
+            bp_systolic?: number | null;
+            /** @description mmHg */
+            bp_diastolic?: number | null;
+            /** @description beats/min */
+            pulse?: number | null;
+            /** Format: decimal */
+            temperature_c?: string | null;
+            /** @description % */
+            spo2?: number | null;
+            /** Format: decimal */
+            weight_kg?: string | null;
+            /** Format: decimal */
+            readonly bmi: string | null;
+        };
         /**
          * @description * `PROVISIONAL` - Provisional
          *     * `FINAL` - Final
@@ -1862,6 +1972,8 @@ export interface components {
             step: number;
             message: string;
         };
+        /** @enum {unknown} */
+        NullEnum: null;
         PaginatedAppointmentList: {
             /** @example 123 */
             count: number;
@@ -2347,6 +2459,10 @@ export interface components {
             emergency_contact_phone?: string;
             allergies?: components["schemas"]["AllergyRequest"][];
         };
+        PersistingComplaint: {
+            complaint: string;
+            status: string | null;
+        };
         /** @description A freshly issued portal login. The password is shown once. */
         PortalLogin: {
             username: string;
@@ -2656,6 +2772,13 @@ export interface components {
          */
         TimingEnum: "BEFORE_FOOD" | "AFTER_FOOD" | "ANY";
         /**
+         * @description * `better` - better
+         *     * `worse` - worse
+         *     * `same` - same
+         * @enum {string}
+         */
+        TrendEnum: "better" | "worse" | "same";
+        /**
          * @description * `ADMIN` - Admin
          *     * `DOCTOR` - Doctor
          *     * `RECEPTIONIST` - Receptionist
@@ -2663,6 +2786,12 @@ export interface components {
          * @enum {string}
          */
         UserRoleEnum: "ADMIN" | "DOCTOR" | "RECEPTIONIST" | "PATIENT";
+        /** @description `a` is the older of the two visits, `b` the newer. */
+        VisitCompare: {
+            a: components["schemas"]["VisitDetail"];
+            b: components["schemas"]["VisitDetail"];
+            diff: components["schemas"]["VisitDiff"];
+        };
         /** @description Full visit with every case-taking section nested. See module docstring for PATCH rules. */
         VisitDetail: {
             readonly id: number;
@@ -2673,6 +2802,8 @@ export interface components {
             appointment?: number | null;
             visit_type?: components["schemas"]["VisitTypeEnum"];
             previous_visit?: number | null;
+            /** @description Recorded with the short follow-up wizard (the doctor chose Start follow-up). */
+            readonly follow_up_form: boolean;
             readonly status: components["schemas"]["VisitStatusEnum"];
             /**
              * Format: date-time
@@ -2725,6 +2856,11 @@ export interface components {
             diagnoses?: components["schemas"]["DiagnosisRequest"][];
             complaint_progress?: components["schemas"]["ComplaintProgressRequest"][];
         };
+        VisitDiff: {
+            vitals: components["schemas"]["VitalChange"][];
+            complaints: components["schemas"]["ComplaintsDiff"];
+            diagnoses: components["schemas"]["DiagnosesDiff"];
+        };
         /**
          * @description Patient-level history as seen and edited in step 4 of the case wizard.
          *
@@ -2765,6 +2901,8 @@ export interface components {
             doctor: number;
             readonly doctor_name: string;
             visit_type?: components["schemas"]["VisitTypeEnum"];
+            /** @description Recorded with the short follow-up wizard (the doctor chose Start follow-up). */
+            follow_up_form?: boolean;
             status?: components["schemas"]["VisitStatusEnum"];
             /**
              * Format: date-time
@@ -2792,12 +2930,41 @@ export interface components {
          * @enum {string}
          */
         VisitStatusEnum: "DRAFT" | "COMPLETED";
+        /** @description One card on the patient's visit timeline. */
+        VisitSummary: {
+            readonly id: number;
+            visit_type?: components["schemas"]["VisitTypeEnum"];
+            /**
+             * Format: date-time
+             * @description When the doctor actually started the consultation (not check-in).
+             */
+            started_at?: string | null;
+            /** Format: date-time */
+            completed_at?: string | null;
+            doctor: number;
+            readonly doctor_name: string;
+            /** Format: date */
+            follow_up_date?: string | null;
+            readonly complaints: string[];
+            readonly diagnoses: components["schemas"]["Diagnosis"][];
+            readonly vitals: components["schemas"]["KeyVitals"] | null;
+        };
         /**
          * @description * `NEW` - New
          *     * `FOLLOW_UP` - Follow-up
          * @enum {string}
          */
         VisitTypeEnum: "NEW" | "FOLLOW_UP";
+        VitalChange: {
+            field: string;
+            /** Format: double */
+            a: number | null;
+            /** Format: double */
+            b: number | null;
+            /** Format: double */
+            delta: number | null;
+            trend: (components["schemas"]["TrendEnum"] | components["schemas"]["NullEnum"]) | null;
+        };
         /** @description BMI is computed on save; recorded_by is the user who saved. */
         Vitals: {
             readonly id: number;
@@ -2825,6 +2992,19 @@ export interface components {
             readonly created_at: string;
             /** Format: date-time */
             readonly updated_at: string;
+        };
+        VitalsPoint: {
+            visit: number;
+            /** Format: date-time */
+            date: string;
+            bp_systolic: number | null;
+            bp_diastolic: number | null;
+            pulse: number | null;
+            /** Format: double */
+            weight_kg: number | null;
+            /** Format: double */
+            bmi: number | null;
+            spo2: number | null;
         };
         /** @description BMI is computed on save; recorded_by is the user who saved. */
         VitalsRequest: {
@@ -4969,6 +5149,58 @@ export interface operations {
             };
         };
     };
+    patients_visits_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this patient. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitSummary"][];
+                };
+            };
+        };
+    };
+    patients_visits_follow_up_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this patient. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitDetail"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitDetail"];
+                };
+            };
+        };
+    };
     patients_visits_start_create: {
         parameters: {
             query?: never;
@@ -4995,6 +5227,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VisitDetail"];
+                };
+            };
+        };
+    };
+    patients_vitals_history_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this patient. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VitalsPoint"][];
                 };
             };
         };
@@ -5866,6 +6120,28 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    visits_compare_retrieve: {
+        parameters: {
+            query: {
+                a: number;
+                b: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitCompare"];
+                };
             };
         };
     };

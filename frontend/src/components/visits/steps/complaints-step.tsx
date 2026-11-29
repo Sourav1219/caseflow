@@ -1,7 +1,8 @@
 "use client";
 
 /** Step 2: chief complaints. Several rows (text with suggestions, duration value + unit); drag the
- * handle to reorder (motion's Reorder, which also works by touch). Saves the whole list. */
+ * handle to reorder (motion's Reorder, which also works by touch). Saves the whole list.
+ * The follow-up wizard reuses it for new complaints (`startEmpty`: no row until one is added). */
 import { GripVerticalIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { Reorder, useDragControls } from "motion/react";
 import { useState } from "react";
@@ -25,7 +26,19 @@ interface Row {
 let counter = 0;
 const newKey = () => `c${Date.now().toString(36)}${(counter += 1)}`;
 
-export function ComplaintsStep({ visit }: { visit: VisitDetail }) {
+const blankRow = (): Row => ({ key: newKey(), complaint: "", duration: "", unit: "DAYS" });
+
+export function ComplaintsStep({
+  visit,
+  title = "Chief complaints",
+  description = "In the patient's words, most important first. Drag the handle to reorder.",
+  startEmpty = false,
+}: {
+  visit: VisitDetail;
+  title?: string;
+  description?: string;
+  startEmpty?: boolean;
+}) {
   const { schedule } = useAutosave();
   const save = useSaveVisit(visit.id);
   const [rows, setRows] = useState<Row[]>(() => {
@@ -35,7 +48,7 @@ export function ComplaintsStep({ visit }: { visit: VisitDetail }) {
       duration: item.duration_value == null ? "" : String(item.duration_value),
       unit: (item.duration_unit || "") as DurationUnit | "",
     }));
-    return saved.length ? saved : [{ key: newKey(), complaint: "", duration: "", unit: "DAYS" }];
+    return saved.length || startEmpty ? saved : [blankRow()];
   });
 
   const commit = (next: Row[]) => {
@@ -58,15 +71,10 @@ export function ComplaintsStep({ visit }: { visit: VisitDetail }) {
 
   return (
     <StepCard
-      title="Chief complaints"
-      description="In the patient's words, most important first. Drag the handle to reorder."
+      title={title}
+      description={description}
       action={
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={() => setRows([...rows, { key: newKey(), complaint: "", duration: "", unit: "DAYS" }])}
-        >
+        <Button type="button" size="sm" variant="outline" onClick={() => setRows([...rows, blankRow()])}>
           <PlusIcon /> Add complaint
         </Button>
       }
@@ -76,6 +84,7 @@ export function ComplaintsStep({ visit }: { visit: VisitDetail }) {
           <option key={item} value={item} />
         ))}
       </datalist>
+      {rows.length ? null : <p className="text-sm text-ink-muted">No new complaints.</p>}
       <Reorder.Group axis="y" values={rows} onReorder={commit} className="space-y-2">
         {rows.map((row, index) => (
           <ComplaintRow
@@ -83,7 +92,11 @@ export function ComplaintsStep({ visit }: { visit: VisitDetail }) {
             row={row}
             index={index}
             onChange={(patch) => update(row.key, patch)}
-            onRemove={rows.length > 1 ? () => commit(rows.filter((item) => item.key !== row.key)) : undefined}
+            onRemove={
+              rows.length > 1 || startEmpty
+                ? () => commit(rows.filter((item) => item.key !== row.key))
+                : undefined
+            }
           />
         ))}
       </Reorder.Group>
@@ -154,7 +167,7 @@ function ComplaintRow({
           variant="ghost"
           aria-label={`Remove complaint ${index + 1}`}
           onClick={onRemove}
-          className="col-start-3 row-start-1 sm:col-start-auto"
+          className="col-start-3 row-start-1 sm:col-start-auto sm:row-start-auto"
         >
           <Trash2Icon />
         </Button>

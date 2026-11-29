@@ -19,16 +19,20 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import { LAST_STEP, WIZARD_STEPS } from "@/lib/visits/clinical";
+import { LAST_STEP, stepsFor } from "@/lib/visits/clinical";
 import type { DraftVisit } from "@/lib/visits/types";
 import { cn } from "@/lib/utils";
 
 import { useDrafts } from "./use-visit";
 
-const DATA_STEPS = WIZARD_STEPS.slice(0, LAST_STEP - 1);
-
-const resumeStep = (draft: DraftVisit) =>
-  DATA_STEPS.find((step) => !draft.steps_done.includes(step.number))?.number ?? LAST_STEP;
+/** The steps that hold data (all but review) and the first of them that is still empty. */
+function progressOf(draft: DraftVisit) {
+  const steps = stepsFor(Boolean(draft.follow_up_form));
+  const dataSteps = steps.slice(0, -1);
+  const resume = dataSteps.find((step) => !draft.steps_done.includes(step.number)) ?? steps[steps.length - 1];
+  const count = dataSteps.filter((step) => draft.steps_done.includes(step.number)).length;
+  return { dataSteps, count, resume: resume.number === LAST_STEP ? steps[steps.length - 1] : resume };
+}
 
 export function DraftsList() {
   const drafts = useDrafts();
@@ -68,8 +72,7 @@ export function DraftsList() {
       ) : (
         <ul className="space-y-3">
           {drafts.data.map((draft) => {
-            const step = resumeStep(draft);
-            const count = draft.steps_done.length;
+            const { dataSteps, count, resume } = progressOf(draft);
             return (
               <li
                 key={draft.id}
@@ -81,6 +84,7 @@ export function DraftsList() {
                   <p className="truncate text-xs text-ink-muted">
                     <span className="font-mono">{draft.patient.patient_id}</span> · edited{" "}
                     {formatDistanceToNowStrict(new Date(draft.updated_at), { addSuffix: true })}
+                    {draft.follow_up_form ? " · follow-up" : ""}
                     {draft.started_at ? "" : " · waiting, not started"}
                   </p>
                   {draft.complaints.length ? (
@@ -95,10 +99,10 @@ export function DraftsList() {
                 </div>
                 <div className="col-span-2 space-y-1.5 sm:col-span-1">
                   <p className="text-xs text-ink-muted">
-                    {count} of {DATA_STEPS.length} steps
+                    {count} of {dataSteps.length} steps
                   </p>
                   <div className="flex gap-1" aria-hidden>
-                    {DATA_STEPS.map((item) => (
+                    {dataSteps.map((item) => (
                       <span
                         key={item.number}
                         className={cn(
@@ -115,8 +119,8 @@ export function DraftsList() {
                   size="sm"
                   className="col-span-2 justify-self-start sm:col-span-1 sm:justify-self-end"
                 >
-                  <Link href={`/doctor/visits/${draft.id}?step=${step}`}>
-                    Resume at {WIZARD_STEPS[step - 1].short.toLowerCase()} <ArrowIcon />
+                  <Link href={`/doctor/visits/${draft.id}?step=${resume.number}`}>
+                    Resume at {resume.short.toLowerCase()} <ArrowIcon />
                   </Link>
                 </Button>
               </li>

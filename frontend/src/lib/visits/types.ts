@@ -16,6 +16,12 @@ export type DraftVisit = Schemas["DraftVisit"];
 export type VisitRow = Schemas["VisitList"];
 export type DurationUnit = Schemas["DurationUnitEnum"];
 export type DiagnosisKind = NonNullable<Diagnosis["kind"]>;
+export type ComplaintProgress = Schemas["ComplaintProgress"];
+export type ProgressStatus = Schemas["ComplaintProgressStatusEnum"];
+export type VisitSummary = Schemas["VisitSummary"];
+export type VisitCompare = Schemas["VisitCompare"];
+export type VitalChange = Schemas["VitalChange"];
+export type VitalsPoint = Schemas["VitalsPoint"];
 
 /** review_of_systems.data: one entry per system key. */
 export interface RosEntry {

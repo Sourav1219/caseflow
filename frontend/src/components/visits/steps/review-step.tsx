@@ -20,40 +20,43 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api, isApiError } from "@/lib/api";
-import { formatDate, labelOf } from "@/lib/patients/format";
-import { CONDITION_STATUS, RELATIONS } from "@/lib/patients/history-config";
+import { formatDate } from "@/lib/patients/format";
+import { stepsFor, type WizardStep } from "@/lib/visits/clinical";
 import {
-  DURATION_UNITS,
-  GENERAL_SIGNS,
-  ROS_SYSTEMS,
-  SYSTEMIC_EXAMS,
-  WIZARD_STEPS,
-} from "@/lib/visits/clinical";
-import { readExamination, readRos, type VisitDetail } from "@/lib/visits/types";
+  examinationFacts,
+  historyFacts,
+  planFacts,
+  presentIllnessFacts,
+  systemsFacts,
+} from "@/lib/visits/facts";
+import type { VisitDetail } from "@/lib/visits/types";
 
 import { useAutosave } from "../autosave";
+import { ComplaintsContent, DiagnosesContent, Facts, PrivateNotes, VitalsLine } from "../sections";
 import { useVisitHistory, visitKey } from "../use-visit";
 
 function Section({
+  steps,
   step,
   onEdit,
   children,
 }: {
+  steps: WizardStep[];
   step: number;
   onEdit?: (step: number) => void;
   children: ReactNode;
 }) {
-  const meta = WIZARD_STEPS[step - 1];
+  const index = steps.findIndex((item) => item.number === step);
+  if (index < 0) return null; // not part of this kind of visit
   return (
     <section className="rounded-lg border border-line bg-card p-5 shadow-highlight">
       <div className="mb-3 flex items-center gap-3">
         <span className="grid size-7 place-items-center rounded-full bg-accent-soft font-mono text-xs text-accent-text">
-          {step}
+          {index + 1}
         </span>
-        <h3 className="font-display text-xl text-ink-heading">{meta.title}</h3>
+        <h3 className="font-display text-xl text-ink-heading">{steps[index].title}</h3>
         {onEdit ? (
           <Button type="button" size="sm" variant="ghost" className="ml-auto" onClick={() => onEdit(step)}>
             <PencilIcon /> Edit
@@ -62,17 +65,6 @@ function Section({
       </div>
       <div className="space-y-2 text-sm text-ink-body">{children}</div>
     </section>
-  );
-}
-
-const Nothing = () => <p className="text-ink-muted">Nothing recorded.</p>;
-
-function Line({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <p>
-      <span className="text-ink-muted">{label}: </span>
-      {children}
-    </p>
   );
 }
 
@@ -88,51 +80,9 @@ export function ReviewStep({
   const readOnly = visit.status === "COMPLETED";
   const edit = readOnly ? undefined : onEdit;
   const history = useVisitHistory(visit.id);
-  const ros = readRos(visit.review_of_systems);
-  const exam = readExamination(visit.examination);
   const missing = visit.missing_for_completion ?? [];
+  const steps = stepsFor(visit.follow_up_form);
   const [done, setDone] = useState(false);
-
-  const v = visit.vitals;
-  const vitals = v
-    ? [
-        v.bp_systolic != null || v.bp_diastolic != null
-          ? `BP ${v.bp_systolic ?? "–"}/${v.bp_diastolic ?? "–"} mmHg`
-          : null,
-        v.pulse != null ? `Pulse ${v.pulse}/min` : null,
-        v.temperature_c != null ? `Temp ${Number(v.temperature_c)} °C` : null,
-        v.respiratory_rate != null ? `RR ${v.respiratory_rate}/min` : null,
-        v.spo2 != null ? `SpO₂ ${v.spo2}%` : null,
-        v.weight_kg != null ? `Weight ${Number(v.weight_kg)} kg` : null,
-        v.height_cm != null ? `Height ${Number(v.height_cm)} cm` : null,
-        v.bmi != null ? `BMI ${v.bmi}` : null,
-      ].filter(Boolean)
-    : [];
-  const hpi = visit.present_illness;
-  const hpiLines: [string, string][] = hpi
-    ? (
-        [
-          ["Onset", hpi.onset],
-          ["Location", hpi.location],
-          ["Duration", hpi.duration_text],
-          ["Character", hpi.character],
-          ["Aggravating", hpi.aggravating_factors],
-          ["Relieving", hpi.relieving_factors],
-          ["Radiation", hpi.radiation],
-          ["Timing", hpi.timing],
-          ["Associated symptoms", hpi.associated_symptoms],
-          ["Treatments tried", hpi.treatments_tried],
-          ["Narrative", hpi.narrative],
-        ] as [string, string | undefined][]
-      ).filter((pair): pair is [string, string] => Boolean(pair[1]?.trim()))
-    : [];
-  const findings = GENERAL_SIGNS.filter((sign) => exam.general_findings[sign.key] != null);
-  const systemic = SYSTEMIC_EXAMS.filter((system) => exam.systemic_examination[system.key]?.trim());
-  const rosPositive = ROS_SYSTEMS.filter((system) => ros[system.key]?.positives.length);
-  const rosNormal = ROS_SYSTEMS.filter(
-    (system) => !ros[system.key]?.positives.length && ros[system.key]?.negatives.length,
-  );
-  const rosNotes = ROS_SYSTEMS.filter((system) => ros[system.key]?.notes.trim());
 
   if (done) return <CompletedAnimation name={visit.patient_detail.full_name} />;
 
@@ -162,7 +112,7 @@ export function ReviewStep({
               >
                 {item.message}
                 <Button type="button" size="xs" variant="outline" onClick={() => onEdit?.(item.step)}>
-                  Go to step {item.step}
+                  Go to {steps.find((step) => step.number === item.step)?.short.toLowerCase()}
                 </Button>
               </li>
             ))}
@@ -170,176 +120,43 @@ export function ReviewStep({
         </div>
       ) : null}
 
-      <Section step={1} onEdit={edit}>
-        {vitals.length ? <p className="font-mono text-[13px]">{vitals.join(" · ")}</p> : <Nothing />}
+      <Section steps={steps} step={1} onEdit={edit}>
+        <VitalsLine visit={visit} />
       </Section>
 
-      <Section step={2} onEdit={edit}>
-        {visit.chief_complaints?.length ? (
-          <ol className="list-decimal space-y-0.5 pl-5">
-            {visit.chief_complaints.map((item) => (
-              <li key={item.id}>
-                {item.complaint}
-                {item.duration_value ? (
-                  <span className="text-ink-muted">
-                    {" "}
-                    × {item.duration_value} {labelOf(DURATION_UNITS, item.duration_unit)}
-                  </span>
-                ) : null}
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <Nothing />
-        )}
+      <Section steps={steps} step={2} onEdit={edit}>
+        <ComplaintsContent visit={visit} />
       </Section>
 
-      <Section step={3} onEdit={edit}>
-        {hpiLines.length || hpi?.severity != null || exam.body_map.length ? (
-          <>
-            {hpiLines.map(([label, value]) => (
-              <Line key={label} label={label}>
-                {value}
-              </Line>
-            ))}
-            {hpi?.severity != null ? <Line label="Pain">{hpi.severity}/10</Line> : null}
-            {exam.body_map.length ? (
-              <Line label="Body map">
-                {exam.body_map
-                  .map(
-                    (point, i) =>
-                      `${i + 1}. ${point.label || "unlabelled"} (${point.view}${point.pain != null ? `, ${point.pain}/10` : ""})`,
-                  )
-                  .join("; ")}
-              </Line>
-            ) : null}
-          </>
-        ) : (
-          <Nothing />
-        )}
+      <Section steps={steps} step={3} onEdit={edit}>
+        <Facts facts={presentIllnessFacts(visit)} />
       </Section>
 
-      <Section step={4} onEdit={edit}>
+      <Section steps={steps} step={4} onEdit={edit}>
         {history.data ? (
           <>
             {visit.history_reviewed_at ? null : (
               <p className="text-ink-muted">Not reviewed in this visit yet.</p>
             )}
-            <Line label="Conditions">
-              {history.data.conditions?.length
-                ? history.data.conditions
-                    .map(
-                      (item) =>
-                        `${item.condition}${item.status ? ` (${labelOf(CONDITION_STATUS, item.status).toLowerCase()})` : ""}`,
-                    )
-                    .join(", ")
-                : "none"}
-            </Line>
-            <Line label="Surgeries">
-              {history.data.surgeries?.length
-                ? history.data.surgeries.map((item) => item.procedure).join(", ")
-                : "none"}
-            </Line>
-            <Line label="Family">
-              {history.data.family_history?.length
-                ? history.data.family_history
-                    .map((item) => `${labelOf(RELATIONS, item.relation)}: ${item.condition}`)
-                    .join(", ")
-                : "none"}
-            </Line>
-            <Line label="Medications">
-              {history.data.medications?.length
-                ? history.data.medications
-                    .map(
-                      (item) =>
-                        [item.name, item.dose, item.frequency].filter(Boolean).join(" ") +
-                        (item.is_current ? "" : " (past)"),
-                    )
-                    .join(", ")
-                : "none"}
-            </Line>
+            <Facts facts={historyFacts(history.data)} />
           </>
         ) : (
           <p className="text-ink-muted">Loading…</p>
         )}
       </Section>
 
-      <Section step={5} onEdit={edit}>
-        {rosPositive.length || rosNormal.length || rosNotes.length ? (
-          <>
-            {rosPositive.map((system) => (
-              <Line key={system.key} label={system.label}>
-                <span className="text-status-urgent-text">{ros[system.key].positives.join(", ")}</span>
-              </Line>
-            ))}
-            {rosNormal.length ? (
-              <Line label="No complaints">{rosNormal.map((system) => system.label).join(", ")}</Line>
-            ) : null}
-            {rosNotes.map((system) => (
-              <Line key={`${system.key}-notes`} label={`${system.label} notes`}>
-                {ros[system.key].notes}
-              </Line>
-            ))}
-          </>
-        ) : (
-          <Nothing />
-        )}
+      <Section steps={steps} step={5} onEdit={edit}>
+        <Facts facts={systemsFacts(visit)} />
       </Section>
 
-      <Section step={6} onEdit={edit}>
-        {findings.length || exam.general_examination.trim() || systemic.length ? (
-          <>
-            {findings.length ? (
-              <Line label="General">
-                {findings
-                  .map((sign) => `${sign.label} ${exam.general_findings[sign.key] ? "present" : "absent"}`)
-                  .join(", ")}
-              </Line>
-            ) : null}
-            {exam.general_examination.trim() ? <Line label="Notes">{exam.general_examination}</Line> : null}
-            {systemic.map((system) => (
-              <Line key={system.key} label={system.label}>
-                {exam.systemic_examination[system.key]}
-              </Line>
-            ))}
-          </>
-        ) : (
-          <Nothing />
-        )}
+      <Section steps={steps} step={6} onEdit={edit}>
+        <Facts facts={examinationFacts(visit)} />
       </Section>
 
-      <Section step={7} onEdit={edit}>
-        {visit.diagnoses?.length ? (
-          <ul className="space-y-1">
-            {visit.diagnoses.map((item) => (
-              <li key={item.id} className="flex flex-wrap items-center gap-2">
-                <span className="text-ink-heading">{item.description}</span>
-                {item.icd10_code ? (
-                  <span className="font-mono text-xs text-ink-muted">{item.icd10_code}</span>
-                ) : null}
-                <Badge variant={item.kind === "FINAL" ? "success" : "secondary"}>
-                  {item.kind === "FINAL" ? "Final" : "Provisional"}
-                </Badge>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <Nothing />
-        )}
-        {visit.investigations_advised ? (
-          <Line label="Investigations">{visit.investigations_advised}</Line>
-        ) : null}
-        {visit.advice ? <Line label="Advice">{visit.advice}</Line> : null}
-        <Line label="Follow-up">{visit.follow_up_date ? formatDate(visit.follow_up_date) : "none"}</Line>
-        {visit.doctor_private_notes ? (
-          <p className="flex items-start gap-2 rounded-md bg-subtle px-3 py-2">
-            <LockIcon className="mt-0.5 size-3.5 shrink-0 text-ink-muted" />
-            <span>
-              <span className="text-ink-muted">Private notes (not visible to patient): </span>
-              {visit.doctor_private_notes}
-            </span>
-          </p>
-        ) : null}
+      <Section steps={steps} step={7} onEdit={edit}>
+        <DiagnosesContent visit={visit} />
+        <Facts facts={planFacts(visit)} />
+        <PrivateNotes visit={visit} />
       </Section>
 
       {readOnly ? null : (

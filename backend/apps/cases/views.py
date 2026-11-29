@@ -2,6 +2,7 @@
 from typing import Any
 
 from django.db.models import QuerySet
+from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
@@ -16,12 +17,14 @@ from apps.core.exceptions import Conflict
 from apps.core.permissions import ADMIN, CLINICAL_ROLES, DOCTOR, RECEPTIONIST, role_access, user_role
 from apps.core.schema import crud_schema
 
-from . import services
+from . import compare, services
 from .filters import VisitFilter
 from .models import Visit, Vitals
 from .serializers import (
+    CompareQuerySerializer,
     DraftVisitSerializer,
     MissingItemSerializer,
+    VisitCompareSerializer,
     VisitDetailSerializer,
     VisitHistorySerializer,
     VisitListSerializer,
@@ -134,10 +137,28 @@ class VisitViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Visit]):
         visits = (
             Visit.objects.filter(doctor=request.user, status=Visit.Status.DRAFT)
             .select_related("patient", "doctor", "vitals", "present_illness", "review_of_systems", "examination")
-            .prefetch_related("chief_complaints", "diagnoses")
+            .prefetch_related("chief_complaints", "complaint_progress", "diagnoses")
             .order_by("-updated_at")
         )
         return Response(DraftVisitSerializer(visits, many=True, context={"request": request}).data)
+
+    @extend_schema(tags=["Visits"], summary="Compare two visits of one patient",
+                   parameters=[CompareQuerySerializer], responses={200: VisitCompareSerializer})
+    @action(detail=False, methods=["get"], pagination_class=None, filter_backends=[])
+    def compare(self, request: Request) -> Response:
+        """Both visits in full plus the differences: vital changes, complaints new / resolved /
+        persisting, diagnoses added / removed. `a` in the answer is always the older visit."""
+        query = CompareQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        queryset = self.get_queryset()
+        first = get_object_or_404(queryset, pk=query.validated_data["a"])
+        second = get_object_or_404(queryset, pk=query.validated_data["b"])
+        if first.patient_id != second.patient_id:
+            raise serializers.ValidationError({"b": ["Both visits must belong to the same patient."]})
+        result = compare.compare_visits(first, second)
+        for visit in (result["a"], result["b"]):
+            log_action(request, AuditLog.Action.VIEW, instance=visit, patient=visit.patient)
+        return Response(VisitCompareSerializer(result, context={"request": request}).data)
 
     @extend_schema(methods=["GET"], tags=["Visits"], summary="The patient's history, as shown in the case wizard",
                    responses={200: VisitHistorySerializer})
