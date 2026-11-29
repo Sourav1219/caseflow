@@ -1,15 +1,9 @@
 import type { Metadata } from "next";
 
-import { PlaceholderPage } from "@/components/app/placeholder-page";
+import { DashboardHome } from "@/components/app/dashboard-home";
 
-export const metadata: Metadata = { title: "Reception" };
+export const metadata: Metadata = { title: "Reception dashboard" };
 
 export default function ReceptionPage() {
-  return (
-    <PlaceholderPage
-      phase="Reception area"
-      title="Reception"
-      description="Patients, appointments, queue and vitals. Built in a later phase."
-    />
-  );
+  return <DashboardHome />;
 }

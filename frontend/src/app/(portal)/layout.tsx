@@ -1,11 +1,15 @@
-import { SiteHeader } from "@/components/app/site-header";
+import { Suspense } from "react";
 
-/** Patient portal. Placeholder shell; the real portal is built in Phase 11. */
+import { AppFrame } from "@/components/shell/app-frame";
+import { ShellSkeleton } from "@/components/shell/shell-skeleton";
+
+/** Patient portal: sidebar on larger screens, a row of tabs on phones. */
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
   return (
-    <>
-      <SiteHeader tag="patient portal" links={[{ href: "/portal", label: "My records" }]} />
-      <main className="mx-auto max-w-4xl px-4">{children}</main>
-    </>
+    <Suspense fallback={<ShellSkeleton />}>
+      <AppFrame roles={["PATIENT"]} mobileNav="tabs">
+        {children}
+      </AppFrame>
+    </Suspense>
   );
 }

@@ -109,15 +109,23 @@ async function send(method: Method, path: string, options: ApiRequestOptions): P
 
 let refreshing: Promise<boolean> | null = null;
 
-/** One refresh at a time: parallel 401s share the same request. */
-function refreshSession(): Promise<boolean> {
+/**
+ * One refresh at a time. Parallel 401s share the same request, and a Web Lock makes other tabs wait
+ * their turn: refresh tokens rotate, so two tabs refreshing with the same one would log both out.
+ */
+export function refreshSession(): Promise<boolean> {
   if (!refreshing) {
-    refreshing = send("POST", "/api/auth/refresh/", {})
-      .then((res) => res.ok)
-      .catch(() => false)
-      .finally(() => {
-        refreshing = null;
-      });
+    const run = () =>
+      send("POST", "/api/auth/refresh/", {})
+        .then((res) => res.ok)
+        .catch(() => false);
+    const locked = async (): Promise<boolean> => {
+      if (typeof navigator === "undefined" || !("locks" in navigator)) return run();
+      return await navigator.locks.request("caseflow-refresh", run);
+    };
+    refreshing = locked().finally(() => {
+      refreshing = null;
+    });
   }
   return refreshing;
 }

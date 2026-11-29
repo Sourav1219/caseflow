@@ -197,6 +197,9 @@ importers:
       '@lottiefiles/dotlottie-react':
         specifier: ^0.22.3
         version: 0.22.3(react@19.3.0)
+      '@lottiefiles/dotlottie-web':
+        specifier: 0.83.2
+        version: 0.83.2
       '@number-flow/react':
         specifier: ^0.6.2
         version: 0.6.2(react-dom@19.3.0(react@19.3.0))(react@19.3.0)

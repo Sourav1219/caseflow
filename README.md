@@ -85,6 +85,13 @@ Raw OpenAPI schema: `/api/schema/`. In the browser the frontend always calls `/a
 | Doctor | `dr_mehta`, `dr_iyer` | `Demo@1234` |
 | Receptionist | `reception` | `Demo@1234` |
 
+The demo data has no portal logins. To try the patient portal and the forced password change, create
+two extra users (inside `backend/` with the venv active):
+```bash
+python manage.py shell -c "from apps.accounts.models import User; User.objects.create_user('patient_demo', password='Demo@1234', role='PATIENT', first_name='Asha')"
+python manage.py shell -c "from apps.accounts.models import User; User.objects.create_user('newstaff_demo', password='Demo@1234', role='RECEPTIONIST', first_name='Neha', must_change_password=True)"
+```
+
 ### How authentication works
 1. `GET /api/auth/csrf/` sets the `csrftoken` cookie (readable by JavaScript).
 2. `POST /api/auth/login/` with `{"username_or_email", "password"}` sets two **httpOnly** cookies:
@@ -152,11 +159,14 @@ pnpm gen:api          # regenerate src/types/api.d.ts from the running Django (h
 ```
 - **Design reference:** http://localhost:3000/ui (development only; a 404 in production). Switch Light / Dark and check every block.
 - **Theme:** all colours live in `src/app/globals.css` ("Sage and paper", light + dark). Use Tailwind classes such as `bg-primary`, `bg-paper`, `text-ink-heading`, `bg-alert`; never hard-code a colour. Flat colour and 1px borders only (no gradients, glows or glass).
-- **Motion:** `src/lib/motion.ts` (tokens, variants, `useReducedMotionSafe()`). Heavy animation (GSAP, Lenis, `components/fx`) is for the `(marketing)` pages only.
+- **Motion:** `src/lib/motion.ts` (tokens, variants, `useReducedMotionSafe()`). Heavy animation (GSAP, Lenis, `components/fx`) is for the public pages (landing, about, login) only.
 - **Calling the API:** `import { api } from "@/lib/api"`, e.g. `api.get<Patient[]>("/api/patients/")`. It sends cookies and the CSRF header, refreshes an expired session once, and throws `ApiError { status, detail, errors }`.
 - **Folders:** `components/ui` (shadcn, generated), `components/fx` (animated components adapted from open libraries; each file names its source), `components/app` (our own components).
 - **Landing page:** sections live in `src/components/landing/` (copy in `content.ts`), about-page details in `src/content/about.ts` (team and college are placeholders to fill in). The 3D heart loads only on screens of 768px and up, after the page has loaded, and never with reduced motion.
 - Route groups: `(marketing)` landing/about, `(auth)` login/change-password, `(app)` doctor/reception/admin, `(portal)` patient portal.
+- **Signing in:** `src/proxy.ts` sends visitors without auth cookies to `/login?next=…`; the signed-in layouts then ask Django who the user is (`src/components/auth/session-guard.tsx`) and send the wrong role to `/403`. Client components use `useAuth()` for `{ user, role, logout }`.
+- **Navigation:** sidebar items, page titles and the placeholder pages all come from `src/config/nav.ts`. A later screen is a new `page.tsx` at the same path.
+- **Client IP:** `src/instrumentation.ts` removes any `X-Forwarded-For` sent by a client, so Django's audit log and login limit see the real address. Behind your own reverse proxy that sets the header, set `TRUST_FORWARDED_FOR=1`.
 
 ## Tests
 ```bash

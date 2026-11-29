@@ -1,15 +1,9 @@
 import type { Metadata } from "next";
 
-import { PlaceholderPage } from "@/components/app/placeholder-page";
+import { DashboardHome } from "@/components/app/dashboard-home";
 
-export const metadata: Metadata = { title: "Patient portal" };
+export const metadata: Metadata = { title: "My records" };
 
 export default function PortalPage() {
-  return (
-    <PlaceholderPage
-      phase="Portal"
-      title="Patient portal"
-      description="Your own visits, prescriptions and documents. Built in a later phase."
-    />
-  );
+  return <DashboardHome />;
 }

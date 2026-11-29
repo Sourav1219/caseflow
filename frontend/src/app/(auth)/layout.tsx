@@ -1,4 +1,4 @@
-/** Login and change-password: a centred card on the page background. */
+/** Login and change-password: full-height pages without the app shell. */
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
-  return <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-4">{children}</main>;
+  return <main className="min-h-dvh">{children}</main>;
 }

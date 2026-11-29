@@ -17,6 +17,7 @@
     "@gsap/react": "^2.1.2",
     "@hookform/resolvers": "^7.0.9",
     "@lottiefiles/dotlottie-react": "^0.22.3",
+    "@lottiefiles/dotlottie-web": "0.83.2",
     "@number-flow/react": "^0.6.2",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",

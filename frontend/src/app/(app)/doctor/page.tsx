@@ -1,15 +1,9 @@
 import type { Metadata } from "next";
 
-import { PlaceholderPage } from "@/components/app/placeholder-page";
+import { DashboardHome } from "@/components/app/dashboard-home";
 
-export const metadata: Metadata = { title: "Doctor" };
+export const metadata: Metadata = { title: "Doctor dashboard" };
 
 export default function DoctorPage() {
-  return (
-    <PlaceholderPage
-      phase="Doctor area"
-      title="Doctor"
-      description="Consultations, case taking and prescriptions. Built in a later phase."
-    />
-  );
+  return <DashboardHome />;
 }

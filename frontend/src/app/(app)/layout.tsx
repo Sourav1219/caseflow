@@ -1,21 +1,16 @@
-import { SiteHeader } from "@/components/app/site-header";
+import { Suspense } from "react";
+
+import { AppFrame } from "@/components/shell/app-frame";
+import { ShellSkeleton } from "@/components/shell/shell-skeleton";
 
 /**
- * Staff area (doctor, reception, admin). Placeholder shell: role guards and the real sidebar come
- * in Phase 6. Inside the app animation stays subtle (150-300 ms); no smooth scroll here.
+ * Staff area (doctor, reception, admin): any signed-in staff member gets the shell; each section's
+ * own layout then requires its role.
  */
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <>
-      <SiteHeader
-        tag="staff"
-        links={[
-          { href: "/doctor", label: "Doctor" },
-          { href: "/reception", label: "Reception" },
-          { href: "/admin", label: "Admin" },
-        ]}
-      />
-      <main className="mx-auto max-w-6xl px-4">{children}</main>
-    </>
+    <Suspense fallback={<ShellSkeleton />}>
+      <AppFrame roles={["ADMIN", "DOCTOR", "RECEPTIONIST"]}>{children}</AppFrame>
+    </Suspense>
   );
 }
