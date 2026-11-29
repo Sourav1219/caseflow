@@ -30,6 +30,7 @@ from apps.patients.serializers import (
     SocialHistorySerializer,
     SurgicalHistorySerializer,
 )
+from apps.prescriptions.serializers import PrescriptionItemSerializer
 
 from . import services
 
@@ -230,6 +231,7 @@ class VisitDetailSerializer(PrivateNotesMixin, serializers.ModelSerializer[Visit
     patient_detail = PatientBriefSerializer(source="patient", read_only=True)
     doctor_name = serializers.SerializerMethodField()
     prescription_id = serializers.SerializerMethodField()
+    prescription_items = serializers.SerializerMethodField()
     missing_for_completion = serializers.SerializerMethodField()
     vitals = VitalsSerializer(required=False, allow_null=True)
     chief_complaints = ChiefComplaintSerializer(many=True, required=False)
@@ -244,7 +246,7 @@ class VisitDetailSerializer(PrivateNotesMixin, serializers.ModelSerializer[Visit
         fields = [
             "id", "patient", "patient_detail", "doctor", "doctor_name", "appointment", "visit_type",
             "previous_visit", "follow_up_form", "status", "started_at", "completed_at", "investigations_advised", "advice",
-            "follow_up_date", "doctor_private_notes", "prescription_id", "vitals", "chief_complaints",
+            "follow_up_date", "doctor_private_notes", "prescription_id", "prescription_items", "vitals", "chief_complaints",
             "present_illness", "review_of_systems", "examination", "diagnoses", "complaint_progress",
             "history_snapshot", "history_reviewed_at", "missing_for_completion", "created_at", "updated_at",
         ]
@@ -260,6 +262,15 @@ class VisitDetailSerializer(PrivateNotesMixin, serializers.ModelSerializer[Visit
         from apps.prescriptions.models import Prescription
 
         return Prescription.objects.filter(visit=visit).values_list("id", flat=True).first()
+
+    @extend_schema_field(PrescriptionItemSerializer(many=True))
+    def get_prescription_items(self, visit: Visit) -> list[dict[str, Any]]:
+        """The medicines, so the record, review and comparison don't need a second request. They are
+        written through /api/prescriptions/."""
+        from apps.prescriptions.models import PrescriptionItem
+
+        items = PrescriptionItem.objects.filter(prescription__visit=visit).select_related("drug").order_by("order")
+        return PrescriptionItemSerializer(items, many=True).data
 
     @extend_schema_field(MissingItemSerializer(many=True))
     def get_missing_for_completion(self, visit: Visit) -> list[dict[str, Any]]:

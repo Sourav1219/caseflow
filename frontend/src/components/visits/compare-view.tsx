@@ -15,6 +15,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/u
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePatientAccess } from "@/lib/patients/access";
 import { formatDate } from "@/lib/patients/format";
+import { medicineLine } from "@/lib/prescriptions/rx";
 import {
   VITAL_LABELS,
   examinationFacts,
@@ -212,6 +213,9 @@ function Diagnoses({ data }: { data: VisitCompare }) {
   return <Row label="Diagnoses" a={list(data.a)} b={list(data.b)} />;
 }
 
+const medicines = (visit: VisitDetail): Fact[] =>
+  (visit.prescription_items ?? []).map((item) => [item.drug_name ?? "Medicine", medicineLine(item)]);
+
 const history = (visit: VisitDetail) =>
   visit.history_snapshot ? historyFacts(visit.history_snapshot as VisitHistory) : [];
 
@@ -284,6 +288,9 @@ function Comparison({ data, back }: { data: VisitCompare; back: string }) {
       </Block>
       <Block title="Examination">
         <FactRows a={examinationFacts(a)} b={examinationFacts(b)} />
+      </Block>
+      <Block title="Prescription">
+        <FactRows a={medicines(a)} b={medicines(b)} />
       </Block>
       <Block title="Diagnosis and plan">
         <Diagnoses data={data} />

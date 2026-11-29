@@ -7,7 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { CircleAlertIcon, LockIcon, PencilIcon } from "lucide-react";
 import { motion } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import {
@@ -20,6 +20,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { PrescriptionDialog } from "@/components/prescriptions/prescription-dialog";
 import { Button } from "@/components/ui/button";
 import { api, isApiError } from "@/lib/api";
 import { formatDate } from "@/lib/patients/format";
@@ -34,7 +35,14 @@ import {
 import type { VisitDetail } from "@/lib/visits/types";
 
 import { useAutosave } from "../autosave";
-import { ComplaintsContent, DiagnosesContent, Facts, PrivateNotes, VitalsLine } from "../sections";
+import {
+  ComplaintsContent,
+  DiagnosesContent,
+  Facts,
+  MedicinesContent,
+  PrivateNotes,
+  VitalsLine,
+} from "../sections";
 import { useVisitHistory, visitKey } from "../use-visit";
 
 function Section({
@@ -84,7 +92,7 @@ export function ReviewStep({
   const steps = stepsFor(visit.follow_up_form);
   const [done, setDone] = useState(false);
 
-  if (done) return <CompletedAnimation name={visit.patient_detail.full_name} />;
+  if (done) return <Completed visit={visit} profileHref={profileHref} />;
 
   return (
     <div className="space-y-4">
@@ -155,19 +163,50 @@ export function ReviewStep({
 
       <Section steps={steps} step={7} onEdit={edit}>
         <DiagnosesContent visit={visit} />
+        <MedicinesContent visit={visit} />
         <Facts facts={planFacts(visit)} />
         <PrivateNotes visit={visit} />
       </Section>
 
       {readOnly ? null : (
-        <CompleteButton
-          visit={visit}
-          disabled={missing.length > 0}
-          onDone={() => setDone(true)}
-          profileHref={profileHref}
-        />
+        <CompleteButton visit={visit} disabled={missing.length > 0} onDone={() => setDone(true)} />
       )}
     </div>
+  );
+}
+
+/** The success animation; then the prescription (if there is one), then the patient's profile. */
+function Completed({ visit, profileHref }: { visit: VisitDetail; profileHref: string }) {
+  const router = useRouter();
+  const [preview, setPreview] = useState(false);
+  const prescriptionId = visit.prescription_items?.length ? visit.prescription_id : null;
+
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => (prescriptionId ? setPreview(true) : router.push(profileHref)),
+      1600,
+    );
+    return () => window.clearTimeout(timer);
+  }, [prescriptionId, profileHref, router]);
+
+  return (
+    <>
+      <CompletedAnimation
+        name={visit.patient_detail.full_name}
+        next={prescriptionId ? "Opening the prescription…" : undefined}
+      />
+      {prescriptionId ? (
+        <PrescriptionDialog
+          open={preview}
+          onOpenChange={(open) => {
+            setPreview(open);
+            if (!open) router.push(profileHref);
+          }}
+          prescriptionId={prescriptionId}
+          patientId={visit.patient}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -175,16 +214,13 @@ function CompleteButton({
   visit,
   disabled,
   onDone,
-  profileHref,
 }: {
   visit: VisitDetail;
   disabled: boolean;
   onDone: () => void;
-  profileHref: string;
 }) {
   const { flush } = useAutosave();
   const queryClient = useQueryClient();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -201,7 +237,6 @@ function CompleteButton({
       void queryClient.invalidateQueries({ queryKey: ["patient", visit.patient] });
       setOpen(false);
       onDone();
-      window.setTimeout(() => router.push(profileHref), 1600);
     } catch (error) {
       void queryClient.invalidateQueries({ queryKey: visitKey(visit.id) });
       toast.error(isApiError(error) ? error.detail : "The visit couldn't be completed.");
@@ -246,7 +281,7 @@ function CompleteButton({
 }
 
 /** A circle and a check mark drawing themselves (~0.6 s in all), then the profile opens. */
-function CompletedAnimation({ name }: { name: string }) {
+function CompletedAnimation({ name, next }: { name: string; next?: string }) {
   return (
     <div
       role="status"
@@ -271,7 +306,7 @@ function CompletedAnimation({ name }: { name: string }) {
         />
       </svg>
       <p className="mt-5 font-display text-3xl text-ink-heading">Visit completed</p>
-      <p className="mt-1 text-sm text-ink-muted">Taking you to {name}&apos;s profile…</p>
+      <p className="mt-1 text-sm text-ink-muted">{next ?? `Taking you to ${name}'s profile…`}</p>
     </div>
   );
 }

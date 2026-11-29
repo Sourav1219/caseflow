@@ -3,11 +3,13 @@
 /** The read-only record of one visit, with Print. The paper copy is rendered straight into <body> and
  * exists only when printing (see the print rules in globals.css), always in the light theme. */
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeftIcon, GitCompareArrowsIcon, PrinterIcon } from "lucide-react";
+import { ArrowLeftIcon, GitCompareArrowsIcon, PillIcon, PrinterIcon } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import { createPortal } from "react-dom";
 
 import { PatientLoadError, usePatient } from "@/components/patients/use-patient";
+import { PrescriptionDialog } from "@/components/prescriptions/prescription-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -22,6 +24,7 @@ import { useVisit } from "./use-visit";
 export function VisitRecord({ id }: { id: number }) {
   const access = usePatientAccess();
   const mounted = useMounted();
+  const [showPrescription, setShowPrescription] = useState(false);
   const visit = useVisit(id);
   const patient = usePatient(visit.data?.patient ?? 0);
   const clinic = useQuery({
@@ -55,6 +58,11 @@ export function VisitRecord({ id }: { id: number }) {
               </Link>
             </Button>
           ) : null}
+          {data.prescription_id && data.prescription_items?.length && data.status === "COMPLETED" ? (
+            <Button size="sm" variant="outline" onClick={() => setShowPrescription(true)}>
+              <PillIcon /> Prescription
+            </Button>
+          ) : null}
           <Button size="sm" onClick={() => window.print()} disabled={patient.isPending}>
             <PrinterIcon /> Print case sheet
           </Button>
@@ -65,7 +73,16 @@ export function VisitRecord({ id }: { id: number }) {
         <CaseSheet {...sheet} />
       </div>
 
-      {mounted
+      {data.prescription_id ? (
+        <PrescriptionDialog
+          open={showPrescription}
+          onOpenChange={setShowPrescription}
+          prescriptionId={data.prescription_id}
+          patientId={data.patient}
+        />
+      ) : null}
+
+      {mounted && !showPrescription
         ? createPortal(
             <div className="print-slip light bg-card text-ink-body">
               <CaseSheet {...sheet} forPrint />

@@ -21,11 +21,18 @@ class DrugSerializer(serializers.ModelSerializer[Drug]):
 class PrescriptionItemSerializer(serializers.ModelSerializer[PrescriptionItem]):
     """drug is optional; drug_name is filled from the catalogue when a drug is chosen."""
 
+    generic_name = serializers.SerializerMethodField()
+
     class Meta:
         model = PrescriptionItem
-        fields = ["id", "drug", "drug_name", "dose", "frequency", "timing", "duration_days", "instructions", "order"]
+        fields = ["id", "drug", "drug_name", "generic_name", "dose", "frequency", "timing", "duration_days",
+                  "instructions", "order"]
         read_only_fields = ["id"]
         extra_kwargs = {"order": {"required": False}}
+
+    def get_generic_name(self, item: PrescriptionItem) -> str:
+        """From the catalogue drug, so the allergy check can match it too."""
+        return item.drug.generic_name if item.drug_id and item.drug else ""
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if not attrs.get("drug") and not (attrs.get("drug_name") or "").strip():
@@ -92,9 +99,18 @@ class PrescriptionTemplateSerializer(serializers.ModelSerializer[PrescriptionTem
         read_only_fields = ["created_at", "updated_at"]
 
     def validate_items(self, value: Any) -> Any:
+        """Each line must be a valid prescription line; unknown keys are dropped."""
         if not isinstance(value, list) or any(not isinstance(i, dict) or not i.get("drug_name") for i in value):
             raise serializers.ValidationError("Use a list of objects, each with at least drug_name.")
-        return value
+        lines = PrescriptionItemSerializer(data=value, many=True)
+        if not lines.is_valid():
+            raise serializers.ValidationError("Some lines have invalid values.")
+        cleaned = []
+        for line in lines.validated_data:
+            drug = line.pop("drug", None)
+            line.pop("order", None)
+            cleaned.append({**line, **({"drug": drug.pk} if drug else {})})
+        return cleaned
 
     def validate_name(self, value: str) -> str:
         doctor = self.context["request"].user
@@ -104,3 +120,17 @@ class PrescriptionTemplateSerializer(serializers.ModelSerializer[PrescriptionTem
         if taken.exists():
             raise serializers.ValidationError("You already have a template with this name.")
         return value
+
+
+class ApplyTemplateSerializer(serializers.Serializer[Any]):
+    template = serializers.IntegerField()
+
+
+class VerificationSerializer(serializers.Serializer[Any]):
+    """The public answer to a scanned QR code. Only `valid` is present when it isn't."""
+
+    valid = serializers.BooleanField()
+    clinic = serializers.CharField(required=False)
+    date = serializers.DateField(required=False)
+    patient_initials = serializers.CharField(required=False)
+    doctor_name = serializers.CharField(required=False)

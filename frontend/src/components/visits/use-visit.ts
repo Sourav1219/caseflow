@@ -37,7 +37,17 @@ export function useSaveVisit(id: number) {
   return useCallback(
     async (patch: VisitPatch) => {
       const visit = await api.patch<VisitDetail>(`/api/visits/${id}/`, patch);
-      queryClient.setQueryData(visitKey(id), visit);
+      // The medicines are saved through their own endpoint: this response may have been built before
+      // a newer prescription save, so keep what the cache already says about them.
+      queryClient.setQueryData<VisitDetail>(visitKey(id), (current) =>
+        current
+          ? {
+              ...visit,
+              prescription_id: current.prescription_id,
+              prescription_items: current.prescription_items,
+            }
+          : visit,
+      );
     },
     [id, queryClient],
   );

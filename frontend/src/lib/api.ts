@@ -196,3 +196,43 @@ export const api = {
     apiFetch<T>("PATCH", path, { ...options, body }),
   delete: <T = void>(path: string, options?: BodylessOptions) => apiFetch<T>("DELETE", path, options),
 };
+
+/**
+ * A multipart POST that reports progress (0-100). fetch can't report upload progress, so this uses
+ * XMLHttpRequest with the same CSRF, one-refresh-on-401 and error shape as apiFetch.
+ */
+export async function apiUpload<T>(
+  path: string,
+  body: FormData,
+  onProgress: (percent: number) => void,
+): Promise<T> {
+  const attempt = async () => {
+    const token = await ensureCsrfToken();
+    return new Promise<{ status: number; text: string }>((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      request.open("POST", path);
+      request.withCredentials = true;
+      request.setRequestHeader("Accept", "application/json");
+      request.setRequestHeader("X-CSRFToken", token);
+      request.upload.onprogress = (event) => {
+        if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
+      };
+      request.onload = () => resolve({ status: request.status, text: request.responseText });
+      request.onerror = () => reject(new ApiError(0, "The upload failed. Check the connection."));
+      request.send(body);
+    });
+  };
+
+  let result = await attempt();
+  if (result.status === 401) {
+    if (await refreshSession()) result = await attempt();
+    if (result.status === 401) {
+      redirectToLogin();
+      throw new ApiError(401, "Your session has expired. Please log in again.");
+    }
+  }
+  if (result.status < 200 || result.status >= 300) {
+    throw await toApiError(new Response(result.text, { status: result.status }));
+  }
+  return JSON.parse(result.text) as T;
+}

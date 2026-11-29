@@ -1,12 +1,13 @@
 "use client";
 
 /** Step 7: diagnosis and plan. Diagnoses (provisional/final, optional ICD-10), investigations,
- * advice, follow-up date with quick chips, and private notes that the patient never sees.
- * The prescription builder joins this step in Phase 10. */
+ * the prescription, advice, follow-up date with quick chips, and private notes that the patient never
+ * sees. The follow-up wizard uses the same step. */
 import { addDays, addMonths, format, parseISO } from "date-fns";
 import { LockIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
+import { PrescriptionBuilder } from "@/components/prescriptions/prescription-builder";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -107,7 +108,7 @@ export function PlanStep({ visit }: { visit: VisitDetail }) {
                 placeholder="e.g. Acute viral fever"
                 value={row.description}
                 onChange={(event) => updateRow(row.key, { description: event.target.value })}
-                className="min-w-[14rem] flex-1"
+                className="min-w-[11rem] flex-1"
               />
               <Input
                 aria-label={`ICD-10 code of diagnosis ${index + 1} (optional)`}
@@ -156,6 +157,8 @@ export function PlanStep({ visit }: { visit: VisitDetail }) {
           ))}
         </ul>
       </StepCard>
+
+      <PrescriptionBuilder visit={visit} />
 
       <StepCard title="Plan">
         <div className="grid gap-4 lg:grid-cols-2">

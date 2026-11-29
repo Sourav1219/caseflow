@@ -1,4 +1,5 @@
 """Document upload tests: type and size validation, permission-checked download."""
+import io
 import shutil
 import tempfile
 from typing import Any
@@ -6,6 +7,7 @@ from typing import Any
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import reverse
+from PIL import Image
 from rest_framework import status
 
 from apps.core.testing import APITestBase
@@ -59,6 +61,18 @@ class DocumentUploadTests(APITestBase):
         download = self.client.get(response.data["download_url"])
         self.assertEqual(download.status_code, status.HTTP_200_OK)
         self.assertEqual(b"".join(download.streaming_content), PDF_BYTES)
+
+    def test_thumbnail_is_a_small_jpeg_for_images_only(self) -> None:
+        buffer = io.BytesIO()
+        Image.new("RGBA", (900, 600), (30, 60, 50, 255)).save(buffer, format="PNG")
+        photo = self.upload("xray.png", buffer.getvalue()).data
+        response = self.client.get(reverse("document-thumbnail", args=[photo["id"]]))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response["Content-Type"], "image/jpeg")
+        with Image.open(io.BytesIO(response.content)) as preview:
+            self.assertEqual(preview.size, (320, 213))
+        pdf = self.upload("cbc.pdf", PDF_BYTES).data
+        self.assertEqual(self.client.get(reverse("document-thumbnail", args=[pdf["id"]])).status_code, 404)
 
     def test_patient_and_anonymous_cannot_upload_or_download(self) -> None:
         doc = self.upload("cbc.pdf", PDF_BYTES).data

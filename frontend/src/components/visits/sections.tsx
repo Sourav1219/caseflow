@@ -4,6 +4,7 @@
 import { LockIcon } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { medicineLine } from "@/lib/prescriptions/rx";
 import { PROGRESS_STATUSES } from "@/lib/visits/clinical";
 import { complaintDuration, vitalFacts, type Fact } from "@/lib/visits/facts";
 import type { ProgressStatus, VisitDetail } from "@/lib/visits/types";
@@ -95,6 +96,20 @@ export function DiagnosesContent({ visit }: { visit: VisitDetail }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+export function MedicinesContent({ visit }: { visit: VisitDetail }) {
+  const items = visit.prescription_items ?? [];
+  if (!items.length) return <p className="text-ink-muted">No medicines prescribed.</p>;
+  return (
+    <ol className="list-decimal space-y-0.5 pl-5">
+      {items.map((item) => (
+        <li key={item.id} className="break-words">
+          {medicineLine(item)}
+        </li>
+      ))}
+    </ol>
   );
 }
 

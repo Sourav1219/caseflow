@@ -17,7 +17,14 @@ import {
 import { readExamination, type VisitDetail, type VisitHistory } from "@/lib/visits/types";
 
 import { BodyFigures } from "./body-map";
-import { ComplaintsContent, DiagnosesContent, Facts, Nothing, PrivateNotes } from "./sections";
+import {
+  ComplaintsContent,
+  DiagnosesContent,
+  Facts,
+  MedicinesContent,
+  Nothing,
+  PrivateNotes,
+} from "./sections";
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -136,6 +143,9 @@ export function CaseSheet({
       </Part>
       <Part title="Diagnosis">
         <DiagnosesContent visit={visit} />
+      </Part>
+      <Part title="Prescription">
+        <MedicinesContent visit={visit} />
       </Part>
       <Part title="Plan">
         <Facts facts={planFacts(visit)} />

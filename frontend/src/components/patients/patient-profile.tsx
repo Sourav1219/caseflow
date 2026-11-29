@@ -2,14 +2,14 @@
 
 /** Profile: header, the always-visible allergy banner, and the tabs. */
 import { useQuery } from "@tanstack/react-query";
-import { FolderIcon, LockIcon, PencilIcon } from "lucide-react";
+import { LockIcon, PencilIcon } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
+import { DocumentsTab } from "@/components/documents/documents-tab";
 import { PageSkeleton } from "@/components/shell/shell-skeleton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { StartCaseButton } from "@/components/visits/start-case-button";
 import { usePatientVisits } from "@/components/visits/use-visit";
@@ -27,20 +27,6 @@ import { PatientAvatar } from "./patient-avatar";
 import { ResetPortalPassword } from "./reset-password";
 import { SocialHistoryCard } from "./social-history-card";
 import { PatientLoadError, usePatient } from "./use-patient";
-
-function ComingLater({ icon: Icon, title, text }: { icon: typeof FolderIcon; title: string; text: string }) {
-  return (
-    <Empty className="rounded-lg border border-line bg-card py-14">
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <Icon aria-hidden />
-        </EmptyMedia>
-        <EmptyTitle>{title}</EmptyTitle>
-        <EmptyDescription>{text}</EmptyDescription>
-      </EmptyHeader>
-    </Empty>
-  );
-}
 
 const TABS = ["overview", "history", "visits", "documents"];
 
@@ -155,11 +141,7 @@ function Profile({ patient }: { patient: Patient }) {
           )}
         </TabsContent>
         <TabsContent value="documents">
-          <ComingLater
-            icon={FolderIcon}
-            title="Documents"
-            text="Uploading and viewing reports arrives in a later phase."
-          />
+          <DocumentsTab patientId={patient.id} />
         </TabsContent>
       </Tabs>
     </div>

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<title>Prescription {{ patient.patient_id }} {{ date|date:"d M Y" }}</title>
+<style>{% include "prescriptions/rx.css" %}</style>
+</head>
+<body>
+<table class="letterhead">
+  <tr>
+    {% if logo %}<td style="width: 62pt"><img class="logo" src="{{ logo }}" alt=""></td>{% endif %}
+    <td>
+      <h1>{{ clinic.name }}</h1>
+      {% if clinic.tagline %}<p class="muted">{{ clinic.tagline }}</p>{% endif %}
+      {% if clinic.address %}<p class="small muted pre">{{ clinic.address }}</p>{% endif %}
+      {% if clinic.phone %}<p class="small muted">{{ clinic.phone }}</p>{% endif %}
+    </td>
+    <td class="right">
+      <p class="serif" style="font-size: 12.5pt">{{ doctor_name }}</p>
+      {% if profile %}
+        <p class="small">{{ profile.qualification }}</p>
+        <p class="small muted">Reg. no. {{ profile.registration_number }}</p>
+      {% endif %}
+      <p style="margin-top: 5pt">{{ date|date:"d M Y" }}</p>
+    </td>
+  </tr>
+</table>
+
+{% if draft %}<p class="draft">DRAFT — the visit is not completed. Not valid as a prescription.</p>{% endif %}
+
+<table class="patient">
+  <tr>
+    <td><span class="label">Patient</span><span class="value">{{ patient.full_name }}</span></td>
+    <td><span class="label">Patient ID</span><span class="value">{{ patient.patient_id }}</span></td>
+    <td><span class="label">Age</span><span class="value">{{ patient.age }} years</span></td>
+    <td><span class="label">Gender</span><span class="value">{{ gender }}</span></td>
+  </tr>
+</table>
+{% if vitals %}<p class="vitals">{{ vitals }}</p>{% endif %}
+
+{% if allergies %}
+<p class="allergy">Allergies: {% for allergy in allergies %}{{ allergy.substance }} ({{ allergy.get_severity_display|lower }}){% if not forloop.last %}, {% endif %}{% endfor %}</p>
+{% endif %}
+
+{% if diagnoses %}
+<h2>Diagnosis</h2>
+<ul>
+  {% for diagnosis in diagnoses %}
+  <li>{{ diagnosis.description }}{% if diagnosis.icd10_code %} <span class="muted small">{{ diagnosis.icd10_code }}</span>{% endif %}{% if diagnosis.kind == "PROVISIONAL" %} <span class="muted small">(provisional)</span>{% endif %}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+<h2>Rx</h2>
+{% if items %}
+<table class="rx">
+  <thead>
+    <tr><th>No.</th><th>Medicine</th><th>Dose</th><th>Frequency</th><th>Timing</th><th>Duration</th><th>Instructions</th></tr>
+  </thead>
+  <tbody>
+    {% for item in items %}
+    <tr>
+      <td>{{ forloop.counter }}</td>
+      <td class="medicine">{{ item.drug_name }}</td>
+      <td>{{ item.dose|default:"–" }}</td>
+      <td>{{ item.frequency|default:"–" }}</td>
+      <td>{{ item.get_timing_display }}</td>
+      <td>{% if item.duration_days %}{{ item.duration_days }} day{{ item.duration_days|pluralize }}{% else %}–{% endif %}</td>
+      <td>{{ item.instructions }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">No medicines prescribed.</p>
+{% endif %}
+{% if notes %}<p class="pre" style="margin-top: 6pt">{{ notes }}</p>{% endif %}
+
+{% if visit.investigations_advised %}<h2>Investigations</h2><p class="pre">{{ visit.investigations_advised }}</p>{% endif %}
+{% if visit.advice %}<h2>Advice</h2><p class="pre">{{ visit.advice }}</p>{% endif %}
+{% if visit.follow_up_date %}<h2>Follow-up</h2><p>{{ visit.follow_up_date|date:"l, d M Y" }}</p>{% endif %}
+
+<table class="closing">
+  <tr>
+    <td>
+      {% if qr %}<img class="qr" src="{{ qr }}" alt="Verification code"><p class="small muted">Scan to verify this prescription</p>{% endif %}
+    </td>
+    <td class="right">
+      {% if signature %}<img class="signature" src="{{ signature }}" alt="Signature">{% endif %}
+      <span class="sign-line">{{ doctor_name }}</span>
+    </td>
+  </tr>
+</table>
+</body>
+</html>

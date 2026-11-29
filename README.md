@@ -14,7 +14,7 @@ CaseFlow is a clinic web app for general-medicine patient case taking (structure
 - Python 3.13
 - Node.js 20+ and pnpm
 - PostgreSQL 16+ (with `psql`)
-- WeasyPrint needs system libraries (Pango). macOS: `brew install pango`. Windows: see the WeasyPrint docs. Not needed until PDFs are generated.
+- WeasyPrint needs system libraries (Pango) for prescription PDFs and their tests. macOS: `brew install pango`. Windows: see the WeasyPrint docs.
 
 ## Setup
 
@@ -156,8 +156,11 @@ R = read, W = create/update, — = no access. Lists are paginated (`?page=`, `?p
 | `GET patients/{id}/vitals-history/` (BP, pulse, weight, BMI, SpO₂ over time) | R | R | R | — |
 | `prescriptions/` (items nested) | RW | — | R | — |
 | `prescription-templates/` (own only) | RW | — | — | — |
+| `GET prescriptions/{id}/pdf/` (A4 PDF; each request is audited as an export; patients only for completed visits) | R | — | R | own |
+| `POST prescriptions/{id}/apply-template/` (adds the template's medicines not already there) | W | — | — | — |
+| `GET verify/{token}/` (QR check: valid, clinic, date, patient initials, doctor; nothing medical) | public | public | public | public |
 | `drugs/` (search `name`) | R | R | RW | — |
-| `documents/` (multipart; pdf/jpg/jpeg/png/webp, max 10 MB), `documents/{id}/download/` | RW | RW | RW | — |
+| `documents/` (multipart; pdf/jpg/jpeg/png/webp, max 10 MB), `documents/{id}/download/`, `documents/{id}/thumbnail/` (images) | RW | RW | RW | — |
 | `appointments/` (filter `date`, `doctor`, `status`, `patient`; no delete, use status CANCELLED) | RW | RW | RW | — |
 | `doctors/` (active doctors with schedules, for booking) | R | R | R | — |
 | `staff/`, `staff/{id}/deactivate/`, `staff/{id}/activate/` | — | — | RW | — |
@@ -195,6 +198,8 @@ pnpm gen:api          # regenerate src/types/api.d.ts from the running Django (h
 - **Patient screens:** `src/components/patients/` is shared by reception, doctors and (read-only) admins; what each role sees comes from `src/lib/patients/access.ts`.
 - **Case wizard:** `/doctor/visits/{id}` (`src/components/visits/`, reference data in `src/lib/visits/clinical.ts`). Start it from a patient's profile ("Start case") or resume from Drafts. Each step autosaves its own section 1.5 s after the last change (Ctrl+S saves now; Ctrl+→ / Ctrl+← change step). Voice dictation needs a browser with the Web Speech API (Chrome, Edge, Safari); elsewhere the mic button is hidden.
 - **Visits and follow-ups:** a patient's **Visits** tab is a timeline; tick two visits to compare them. "Open record" shows the read-only case sheet, which prints cleanly (private notes are not printed). **Start follow-up** opens a five-step wizard (Vitals, Progress, Examination, Diagnosis, Review). The Overview tab charts blood pressure, weight and SpO₂.
+- **Prescriptions:** built in the plan step of both wizards (catalogue search or free text, frequency and duration chips, templates, allergy name warnings). After completing a visit the PDF opens with Download, Print and WhatsApp (a message pointing to the portal; no file is sent). The printed QR code opens `/verify/<token>`; set `FRONTEND_URL` in `backend/.env` to the address the app is reached at, otherwise it points to `localhost`.
+- **Documents:** a patient's **Documents** tab takes drag-and-drop uploads (PDF/JPG/PNG/WEBP, 10 MB), with preview and delete. Logo and doctor signature on the PDF are uploaded in Django admin.
 - **Client IP:** `src/instrumentation.ts` removes any `X-Forwarded-For` sent by a client, so Django's audit log and login limit see the real address. Behind your own reverse proxy that sets the header, set `TRUST_FORWARDED_FOR=1`.
 
 ## Tests

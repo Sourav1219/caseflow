@@ -140,6 +140,9 @@ CSRF_COOKIE_SAMESITE = "Lax"
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB per document
 
+# Where the web app is reached from outside: the QR code on a prescription links here.
+FRONTEND_URL = config("FRONTEND_URL", default="http://localhost:3000")
+
 SPECTACULAR_SETTINGS = {
     "TITLE": "CaseFlow API",
     "DESCRIPTION": (

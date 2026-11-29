@@ -365,6 +365,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents/{id}/thumbnail/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Small preview of an image document
+         * @description For the grid (images only). Not audited: opening or downloading the document is.
+         */
+        get: operations["documents_thumbnail_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/drugs/": {
         parameters: {
             query?: never;
@@ -1131,6 +1151,47 @@ export interface paths {
         patch: operations["prescriptions_partial_update"];
         trace?: never;
     };
+    "/api/prescriptions/{id}/apply-template/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a saved template's medicines
+         * @description The signed-in doctor's own template. Lines already prescribed are not added twice.
+         */
+        post: operations["prescriptions_apply_template_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/prescriptions/{id}/pdf/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The prescription as an A4 PDF
+         * @description Doctors and admins, or the patient it belongs to (completed visits only for patients).
+         *     Every request is written to the audit log as an export.
+         */
+        get: operations["prescriptions_pdf_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/staff/": {
         parameters: {
             query?: never;
@@ -1217,6 +1278,26 @@ export interface paths {
          * @description Blocks login immediately (also invalidates their refresh tokens).
          */
         post: operations["staff_deactivate_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/verify/{token}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check a prescription's QR code (no login)
+         * @description Only whether it is genuine, the clinic, date, patient initials and doctor. Always 200.
+         */
+        get: operations["verify_retrieve"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1435,6 +1516,9 @@ export interface components {
             substance: string;
             reaction?: string;
             severity?: components["schemas"]["SeverityEnum"];
+        };
+        ApplyTemplateRequest: {
+            template: number;
         };
         /**
          * @description end_time defaults to start_time + the clinic's slot length. token_number is assigned by the server.
@@ -2488,6 +2572,8 @@ export interface components {
             readonly id: number;
             drug?: number | null;
             drug_name?: string;
+            /** @description From the catalogue drug, so the allergy check can match it too. */
+            readonly generic_name: string;
             /** @description e.g. 1 tablet, 5 ml */
             dose?: string;
             /** @description morning-afternoon-night, e.g. 1-0-1 */
@@ -2786,6 +2872,15 @@ export interface components {
          * @enum {string}
          */
         UserRoleEnum: "ADMIN" | "DOCTOR" | "RECEPTIONIST" | "PATIENT";
+        /** @description The public answer to a scanned QR code. Only `valid` is present when it isn't. */
+        Verification: {
+            valid: boolean;
+            clinic?: string;
+            /** Format: date */
+            date?: string;
+            patient_initials?: string;
+            doctor_name?: string;
+        };
         /** @description `a` is the older of the two visits, `b` the newer. */
         VisitCompare: {
             a: components["schemas"]["VisitDetail"];
@@ -2819,6 +2914,7 @@ export interface components {
             /** @description Never shown to the patient. */
             doctor_private_notes?: string;
             readonly prescription_id: number | null;
+            readonly prescription_items: components["schemas"]["PrescriptionItem"][];
             vitals?: components["schemas"]["Vitals"] | null;
             chief_complaints?: components["schemas"]["ChiefComplaint"][];
             present_illness?: components["schemas"]["PresentIllness"] | null;
@@ -3725,6 +3821,35 @@ export interface operations {
                 content: {
                     "application/json": string;
                 };
+            };
+        };
+    };
+    documents_thumbnail_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this patient document. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            /** @description No response body */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -5580,6 +5705,70 @@ export interface operations {
             };
         };
     };
+    prescriptions_apply_template_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this prescription. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyTemplateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ApplyTemplateRequest"];
+                "multipart/form-data": components["schemas"]["ApplyTemplateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Prescription"];
+                };
+            };
+            /** @description No response body */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    prescriptions_pdf_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this prescription. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description No response body */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     staff_list: {
         parameters: {
             query?: {
@@ -5767,6 +5956,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Staff"];
+                };
+            };
+        };
+    };
+    verify_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Verification"];
                 };
             };
         };
