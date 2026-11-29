@@ -12,6 +12,7 @@ from typing import Any, TypedDict
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from faker import Faker
 
@@ -42,6 +43,7 @@ from apps.patients.models import (
     SocialHistory,
     SurgicalHistory,
 )
+from apps.patients.portal import issue_portal_login
 from apps.prescriptions.models import Drug, Prescription, PrescriptionItem, PrescriptionTemplate
 
 from ._demo_data import (
@@ -77,6 +79,10 @@ DEMO_USERS: list[UserSpec] = [
     {"username": "dr_iyer", "first_name": "Kavya", "last_name": "Iyer", "role": User.Role.DOCTOR},
     {"username": "reception", "first_name": "Pooja", "last_name": "Shinde", "role": User.Role.RECEPTIONIST},
 ]
+
+# Portal logins for two of the seeded patients: (position by patient ID, must change password first).
+# Positions are fixed, so running the command again resets the same two accounts.
+DEMO_PATIENT_LOGINS: list[tuple[int, bool]] = [(1, False), (2, True)]
 
 DOCTOR_PROFILES: dict[str, dict[str, str]] = {
     "dr_mehta": {"qualification": "MBBS, MD (General Medicine)", "specialization": "General Medicine",
@@ -122,11 +128,20 @@ class Command(BaseCommand):
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument("--reset", action="store_true", help="Delete existing clinical data and demo users first.")
         parser.add_argument("--seed", type=int, default=42, help="Random seed (default 42) for repeatable data.")
+        parser.add_argument(
+            "--logins", action="store_true",
+            help="Only create or reset the demo logins; patients, visits and settings are not touched.",
+        )
 
     def handle(self, *args: Any, **options: Any) -> None:
         if options["reset"] and not settings.DEBUG:
             raise CommandError("--reset is only allowed with DEBUG=True (it deletes all clinical data).")
-        if not options["reset"] and Patient.objects.exists():
+        if options["logins"]:
+            if options["reset"]:
+                raise CommandError("Use either --logins or --reset, not both.")
+            if not settings.DEBUG:
+                raise CommandError("--logins is only allowed with DEBUG=True (the demo password is public).")
+        elif not options["reset"] and Patient.objects.exists():
             raise CommandError("Patients already exist. Run `python manage.py seed_demo --reset` to wipe and reseed.")
 
         self.rng = random.Random(options["seed"])
@@ -134,6 +149,13 @@ class Command(BaseCommand):
         self.fake.seed_instance(options["seed"])
         self.used_phones: set[str] = set()
         self.used_slots: set[tuple[int, datetime.date, datetime.time]] = set()
+        self.patient_logins: list[tuple[Patient, bool]] = []
+
+        if options["logins"]:
+            with transaction.atomic():
+                self.refresh_logins()
+            self.print_logins()
+            return
 
         with transaction.atomic():
             if options["reset"]:
@@ -144,6 +166,12 @@ class Command(BaseCommand):
     # ------------------------------------------------------------------ reset
     def reset(self) -> None:
         """Delete children before parents so PROTECT foreign keys never block the delete."""
+        # Portal logins are named after patient IDs, which restart below: remove them too.
+        portal_users = list(
+            User.objects.filter(role=User.Role.PATIENT)
+            .filter(Q(patient_profile__isnull=False) | Q(username__regex=r"^PCT-\d{4}-\d+$"))
+            .values_list("pk", flat=True)
+        )
         counts = {
             "documents": PatientDocument.objects.all().delete()[0],
             # Cascades vitals, complaints, ROS, exam, diagnoses, progress, prescriptions and items.
@@ -153,6 +181,8 @@ class Command(BaseCommand):
             "patient rows": Patient.objects.all().delete()[0],
         }
         PatientIdSequence.objects.all().delete()
+        counts["portal logins"] = len(portal_users)
+        User.objects.filter(pk__in=portal_users).delete()
         demo = User.objects.filter(
             username__in=[u["username"] for u in DEMO_USERS], email__endswith=f"@{DEMO_DOMAIN}"
         )
@@ -172,10 +202,44 @@ class Command(BaseCommand):
         patients = [self.create_patient() for _ in range(30)]
         visits = self.create_past_visits(patients, total=60)
         today = self.create_today(patients)
+        self.create_patient_logins()
         self.stdout.write(self.style.SUCCESS(
             f"Created {len(self.drugs)} drugs, {len(patients)} patients, {visits} past visits, "
             f"{today} appointments today."
         ))
+
+    def refresh_logins(self) -> None:
+        """Make every demo login work again with the demo password, leaving all other data alone."""
+        names = [spec["username"] for spec in DEMO_USERS]
+        existing = list(User.objects.filter(username__in=names))
+        for user in existing:
+            if not user.email.endswith(f"@{DEMO_DOMAIN}"):
+                raise CommandError(f"User '{user.username}' exists and is not a demo user. Rename it first.")
+        if len(existing) < len(names):
+            self.create_users()
+        else:
+            for user in existing:  # keep phone numbers and schedules as they are
+                user.set_password(DEMO_PASSWORD)
+                user.is_active = True
+                user.must_change_password = False
+                user.save(update_fields=["password", "is_active", "must_change_password"])
+        self.create_patient_logins()
+
+    def create_patient_logins(self) -> None:
+        """Portal logins (username = patient ID) with the demo password."""
+        patients = list(Patient.objects.select_related("user").order_by("patient_id")[:3])
+        for position, must_change in DEMO_PATIENT_LOGINS:
+            if position >= len(patients):
+                self.stdout.write(self.style.WARNING("Not enough patients for the demo portal logins."))
+                return
+            patient = patients[position]
+            issue_portal_login(patient)
+            user = patient.user
+            user.set_password(DEMO_PASSWORD)
+            user.must_change_password = must_change
+            user.is_active = True
+            user.save(update_fields=["password", "must_change_password", "is_active"])
+            self.patient_logins.append((patient, must_change))
 
     def create_users(self) -> dict[str, User]:
         users: dict[str, User] = {}
@@ -574,3 +638,6 @@ class Command(BaseCommand):
         for spec in DEMO_USERS:
             note = "  <- can log into /admin/" if spec["role"] == User.Role.ADMIN else ""
             self.stdout.write(f"  {spec['role']:<13} {spec['username']}{note}")
+        for patient, must_change in self.patient_logins:
+            note = "  <- asked to change the password first" if must_change else ""
+            self.stdout.write(f"  {'PATIENT':<13} {patient.patient_id}  ({patient.full_name}){note}")

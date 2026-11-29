@@ -455,7 +455,7 @@ export interface paths {
         get: operations["patients_list"];
         put?: never;
         /**
-         * Create a patient
+         * Register a patient (also creates the portal login)
          * @description Staff read; receptionists and doctors create/update. No delete (records are kept).
          */
         post: operations["patients_create"];
@@ -857,6 +857,107 @@ export interface paths {
         patch: operations["patients_partial_update"];
         trace?: never;
     };
+    "/api/patients/{id}/last-vitals/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Latest recorded vitals
+         * @description Receptionists record vitals, so every staff role may read the latest set.
+         */
+        get: operations["patients_last_vitals_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/patients/{id}/photo/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The patient's photo
+         * @description Served only after a permission check.
+         */
+        get: operations["patients_photo_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/patients/{id}/reset-portal-password/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue a new temporary portal password
+         * @description Receptionist or admin. Also creates the login if the patient never had one.
+         */
+        post: operations["patients_reset_portal_password_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/patients/{id}/visits/start/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start (or resume) today's case for this patient
+         * @description Doctors only. Returns the doctor's draft for this patient from today (200), e.g. the one made
+         *     at check-in, or creates a new DRAFT visit (201). Either way the consultation clock starts.
+         */
+        post: operations["patients_visits_start_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/patients/check-duplicate/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find possible duplicate records
+         * @description Matches the same phone number, or the same name (a matching birth date ranks it higher).
+         */
+        get: operations["patients_check_duplicate_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/prescription-templates/": {
         parameters: {
             query?: never;
@@ -1128,9 +1229,37 @@ export interface paths {
         put?: never;
         /**
          * Complete a visit (makes it read-only)
-         * @description Sets status COMPLETED and completed_at; the linked appointment becomes COMPLETED.
+         * @description Checks the required parts (vitals, a chief complaint, a diagnosis); if any is missing returns
+         *     400 with `missing`. Otherwise sets COMPLETED and completed_at (the visit is locked from now on)
+         *     and the linked appointment becomes COMPLETED.
          */
         post: operations["visits_complete_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/visits/{id}/history/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The patient's history, as shown in the case wizard
+         * @description Past conditions, surgeries, family history, medications and social history of the visit's
+         *     patient. PUT writes them to the patient record, so they carry into future visits.
+         */
+        get: operations["visits_history_retrieve"];
+        /**
+         * Save the patient's history from the case wizard (also snapshots it on the visit)
+         * @description Past conditions, surgeries, family history, medications and social history of the visit's
+         *     patient. PUT writes them to the patient record, so they carry into future visits.
+         */
+        put: operations["visits_history_update"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1163,6 +1292,26 @@ export interface paths {
          * @description Receptionists record vitals here without access to the rest of the visit. Upserts.
          */
         patch: operations["visits_vitals_partial_update"];
+        trace?: never;
+    };
+    "/api/visits/drafts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in doctor's open drafts
+         * @description Drafts of the signed-in doctor, most recently touched first (not paginated).
+         */
+        get: operations["visits_drafts_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
 }
@@ -1376,6 +1525,24 @@ export interface components {
          * @enum {string}
          */
         ComplaintProgressStatusEnum: "IMPROVED" | "SAME" | "WORSE" | "RESOLVED" | "NEW";
+        ConditionItem: {
+            id?: number;
+            condition: string;
+            diagnosed_year?: number | null;
+            status?: components["schemas"]["ConditionStatusEnum"];
+            notes?: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        ConditionItemRequest: {
+            id?: number;
+            condition: string;
+            diagnosed_year?: number | null;
+            status?: components["schemas"]["ConditionStatusEnum"];
+            notes?: string;
+        };
         /**
          * @description * `ACTIVE` - Active
          *     * `RESOLVED` - Resolved
@@ -1432,6 +1599,31 @@ export interface components {
             /** Format: binary */
             signature?: string;
         };
+        /** @description A draft in the doctor's Drafts list: what it's about and how far it got. */
+        DraftVisit: {
+            readonly id: number;
+            readonly patient: components["schemas"]["PatientBrief"];
+            doctor: number;
+            readonly doctor_name: string;
+            visit_type?: components["schemas"]["VisitTypeEnum"];
+            status?: components["schemas"]["VisitStatusEnum"];
+            /**
+             * Format: date-time
+             * @description When the doctor actually started the consultation (not check-in).
+             */
+            started_at?: string | null;
+            /** Format: date-time */
+            completed_at?: string | null;
+            /** Format: date */
+            follow_up_date?: string | null;
+            readonly diagnoses: components["schemas"]["Diagnosis"][];
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+            readonly complaints: string[];
+            readonly steps_done: number[];
+        };
         Drug: {
             readonly id: number;
             name: string;
@@ -1449,6 +1641,21 @@ export interface components {
             form: components["schemas"]["FormEnum"];
             /** @default  */
             strength: string;
+        };
+        /** @description A possible existing record, with why it matched. */
+        DuplicateMatch: {
+            readonly id: number;
+            readonly patient_id: string;
+            readonly full_name: string;
+            readonly age: number;
+            gender: components["schemas"]["GenderEnum"];
+            phone: string;
+            /** Format: date */
+            date_of_birth: string;
+            reasons: components["schemas"]["ReasonsEnum"][];
+        };
+        Duplicates: {
+            matches: components["schemas"]["DuplicateMatch"][];
         };
         /**
          * @description * `HOURS` - Hours
@@ -1468,6 +1675,8 @@ export interface components {
         Examination: {
             readonly id: number;
             general_examination?: string;
+            /** @description {"pallor": false, "oedema": true} */
+            general_findings?: unknown;
             /** @description {"cardiovascular": "S1 S2 heard"} */
             systemic_examination?: unknown;
             /** @description [{"view": "front", "x": 0.5, "y": 0.3, "label": "", "pain": 6}] */
@@ -1477,6 +1686,8 @@ export interface components {
         };
         ExaminationRequest: {
             general_examination?: string;
+            /** @description {"pallor": false, "oedema": true} */
+            general_findings?: unknown;
             /** @description {"cardiovascular": "S1 S2 heard"} */
             systemic_examination?: unknown;
             /** @description [{"view": "front", "x": 0.5, "y": 0.3, "label": "", "pain": 6}] */
@@ -1502,6 +1713,24 @@ export interface components {
             readonly updated_at: string;
         };
         FamilyHistoryRequest: {
+            relation: components["schemas"]["RelationEnum"];
+            condition: string;
+            age_at_onset?: number | null;
+            is_deceased?: boolean;
+        };
+        FamilyItem: {
+            id?: number;
+            relation: components["schemas"]["RelationEnum"];
+            condition: string;
+            age_at_onset?: number | null;
+            is_deceased?: boolean;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        FamilyItemRequest: {
+            id?: number;
             relation: components["schemas"]["RelationEnum"];
             condition: string;
             age_at_onset?: number | null;
@@ -1550,6 +1779,11 @@ export interface components {
          * @enum {string}
          */
         KindEnum: "PROVISIONAL" | "FINAL";
+        LastVitals: {
+            /** Format: date-time */
+            recorded_at: string | null;
+            vitals: components["schemas"]["Vitals"] | null;
+        };
         /** @description Validates credentials. Every failure gives the same message, so accounts can't be probed. */
         LoginRequest: {
             username_or_email: string;
@@ -1593,6 +1827,28 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        MedicationItem: {
+            id?: number;
+            name: string;
+            dose?: string;
+            frequency?: string;
+            /** Format: date */
+            started_on?: string | null;
+            is_current?: boolean;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        MedicationItemRequest: {
+            id?: number;
+            name: string;
+            dose?: string;
+            frequency?: string;
+            /** Format: date */
+            started_on?: string | null;
+            is_current?: boolean;
+        };
         MedicationRequest: {
             name: string;
             dose?: string;
@@ -1600,6 +1856,11 @@ export interface components {
             /** Format: date */
             started_on?: string | null;
             is_current?: boolean;
+        };
+        MissingItem: {
+            section: string;
+            step: number;
+            message: string;
         };
         PaginatedAppointmentList: {
             /** @example 123 */
@@ -1821,7 +2082,13 @@ export interface components {
             /** Format: binary */
             file?: string;
         };
-        /** @description Demographics. patient_id is generated by the backend; allergies are included read-only. */
+        /**
+         * @description Demographics. patient_id is generated by the backend.
+         *
+         *     Creating a patient also creates their portal login; `temp_password` appears in that one
+         *     response and is never returned again. Allergies can be recorded while registering; afterwards
+         *     they are managed (by doctors) through /patients/{id}/allergies/.
+         */
         PatchedPatientRequest: {
             first_name?: string;
             last_name?: string;
@@ -1839,6 +2106,7 @@ export interface components {
             occupation?: string;
             emergency_contact_name?: string;
             emergency_contact_phone?: string;
+            allergies?: components["schemas"]["AllergyRequest"][];
         };
         /** @description A visit's prescription with its items. Sending `items` replaces all lines. */
         PatchedPrescriptionRequest: {
@@ -1924,7 +2192,13 @@ export interface components {
             /** Format: decimal */
             height_cm?: string | null;
         };
-        /** @description Demographics. patient_id is generated by the backend; allergies are included read-only. */
+        /**
+         * @description Demographics. patient_id is generated by the backend.
+         *
+         *     Creating a patient also creates their portal login; `temp_password` appears in that one
+         *     response and is never returned again. Allergies can be recorded while registering; afterwards
+         *     they are managed (by doctors) through /patients/{id}/allergies/.
+         */
         Patient: {
             readonly id: number;
             readonly patient_id: string;
@@ -1940,15 +2214,15 @@ export interface components {
             email?: string;
             address?: string;
             city?: string;
-            /** Format: uri */
-            photo?: string | null;
+            readonly photo_url: string | null;
             marital_status?: components["schemas"]["MaritalStatusEnum"] | components["schemas"]["BlankEnum"];
             occupation?: string;
             emergency_contact_name?: string;
             emergency_contact_phone?: string;
-            readonly allergies: components["schemas"]["Allergy"][];
+            allergies?: components["schemas"]["Allergy"][];
             /** @description Portal login, if the patient has one. */
             readonly user: number | null;
+            readonly portal_username: string | null;
             readonly created_by: number | null;
             readonly created_by_name: string | null;
             /** Format: date-time */
@@ -1969,6 +2243,39 @@ export interface components {
             full_name: string;
             age: number;
             gender: string;
+        };
+        /** @description Schema only: the create response also carries the one-time temporary password. */
+        PatientCreated: {
+            readonly id: number;
+            readonly patient_id: string;
+            first_name: string;
+            last_name?: string;
+            readonly full_name: string;
+            /** Format: date */
+            date_of_birth: string;
+            readonly age: number;
+            gender: components["schemas"]["GenderEnum"];
+            blood_group?: components["schemas"]["BloodGroupEnum"];
+            phone: string;
+            email?: string;
+            address?: string;
+            city?: string;
+            readonly photo_url: string | null;
+            marital_status?: components["schemas"]["MaritalStatusEnum"] | components["schemas"]["BlankEnum"];
+            occupation?: string;
+            emergency_contact_name?: string;
+            emergency_contact_phone?: string;
+            allergies?: components["schemas"]["Allergy"][];
+            /** @description Portal login, if the patient has one. */
+            readonly user: number | null;
+            readonly portal_username: string | null;
+            readonly created_by: number | null;
+            readonly created_by_name: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+            readonly temp_password: string;
         };
         /** @description Upload with multipart/form-data. Files are downloaded through `download_url` (permission-checked). */
         PatientDocument: {
@@ -2007,10 +2314,20 @@ export interface components {
             phone: string;
             city?: string;
             blood_group?: components["schemas"]["BloodGroupEnum"];
+            readonly photo_url: string | null;
+            /** Format: date-time */
+            readonly last_visit: string | null;
+            readonly has_allergy: boolean;
             /** Format: date-time */
             readonly created_at: string;
         };
-        /** @description Demographics. patient_id is generated by the backend; allergies are included read-only. */
+        /**
+         * @description Demographics. patient_id is generated by the backend.
+         *
+         *     Creating a patient also creates their portal login; `temp_password` appears in that one
+         *     response and is never returned again. Allergies can be recorded while registering; afterwards
+         *     they are managed (by doctors) through /patients/{id}/allergies/.
+         */
         PatientRequest: {
             first_name: string;
             last_name?: string;
@@ -2028,6 +2345,12 @@ export interface components {
             occupation?: string;
             emergency_contact_name?: string;
             emergency_contact_phone?: string;
+            allergies?: components["schemas"]["AllergyRequest"][];
+        };
+        /** @description A freshly issued portal login. The password is shown once. */
+        PortalLogin: {
+            username: string;
+            temp_password: string;
         };
         /** @description A visit's prescription with its items. Sending `items` replaces all lines. */
         Prescription: {
@@ -2127,6 +2450,13 @@ export interface components {
             treatments_tried?: string;
             narrative?: string;
         };
+        /**
+         * @description * `phone` - phone
+         *     * `name` - name
+         *     * `dob` - dob
+         * @enum {string}
+         */
+        ReasonsEnum: "phone" | "name" | "dob";
         /**
          * @description * `FATHER` - Father
          *     * `MOTHER` - Mother
@@ -2283,6 +2613,24 @@ export interface components {
          * @enum {string}
          */
         StaffRoleEnum: "DOCTOR" | "RECEPTIONIST";
+        SurgeryItem: {
+            id?: number;
+            procedure: string;
+            year?: number | null;
+            hospital?: string;
+            notes?: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        SurgeryItemRequest: {
+            id?: number;
+            procedure: string;
+            year?: number | null;
+            hospital?: string;
+            notes?: string;
+        };
         SurgicalHistory: {
             readonly id: number;
             procedure: string;
@@ -2347,6 +2695,11 @@ export interface components {
             examination?: components["schemas"]["Examination"] | null;
             diagnoses?: components["schemas"]["Diagnosis"][];
             complaint_progress?: components["schemas"]["ComplaintProgress"][];
+            /** @description The patient's past, family and social history as reviewed in this visit. */
+            readonly history_snapshot: unknown;
+            /** Format: date-time */
+            readonly history_reviewed_at: string | null;
+            readonly missing_for_completion: components["schemas"]["MissingItem"][];
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
@@ -2372,6 +2725,39 @@ export interface components {
             diagnoses?: components["schemas"]["DiagnosisRequest"][];
             complaint_progress?: components["schemas"]["ComplaintProgressRequest"][];
         };
+        /**
+         * @description Patient-level history as seen and edited in step 4 of the case wizard.
+         *
+         *     PUT semantics per list that is sent: rows with an id (of this patient) are updated, rows without
+         *     one are added and the patient's other rows are removed. Lists that aren't sent are left alone.
+         *     social_history is upserted. `unchanged: true` ("No change since last visit") writes nothing.
+         *     Every save also stores a snapshot on the visit and stamps history_reviewed_at.
+         */
+        VisitHistory: {
+            conditions?: components["schemas"]["ConditionItem"][];
+            surgeries?: components["schemas"]["SurgeryItem"][];
+            family_history?: components["schemas"]["FamilyItem"][];
+            medications?: components["schemas"]["MedicationItem"][];
+            social_history?: components["schemas"]["SocialHistory"] | null;
+            /** Format: date-time */
+            readonly reviewed_at: string | null;
+        };
+        /**
+         * @description Patient-level history as seen and edited in step 4 of the case wizard.
+         *
+         *     PUT semantics per list that is sent: rows with an id (of this patient) are updated, rows without
+         *     one are added and the patient's other rows are removed. Lists that aren't sent are left alone.
+         *     social_history is upserted. `unchanged: true` ("No change since last visit") writes nothing.
+         *     Every save also stores a snapshot on the visit and stamps history_reviewed_at.
+         */
+        VisitHistoryRequest: {
+            conditions?: components["schemas"]["ConditionItemRequest"][];
+            surgeries?: components["schemas"]["SurgeryItemRequest"][];
+            family_history?: components["schemas"]["FamilyItemRequest"][];
+            medications?: components["schemas"]["MedicationItemRequest"][];
+            social_history?: components["schemas"]["SocialHistoryRequest"] | null;
+            unchanged?: boolean;
+        };
         /** @description Compact rows for visit lists and patient timelines. */
         VisitList: {
             readonly id: number;
@@ -2392,6 +2778,13 @@ export interface components {
             readonly diagnoses: components["schemas"]["Diagnosis"][];
             /** Format: date-time */
             readonly created_at: string;
+        };
+        VisitNotReady: {
+            detail: string;
+            errors: {
+                [key: string]: string[];
+            };
+            missing: components["schemas"]["MissingItem"][];
         };
         /**
          * @description * `DRAFT` - Draft
@@ -3339,6 +3732,8 @@ export interface operations {
     patients_list: {
         parameters: {
             query?: {
+                age_max?: unknown;
+                age_min?: unknown;
                 /**
                  * @description * `A+` - A+
                  *     * `A-` - A-
@@ -3405,7 +3800,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Patient"];
+                    "application/json": components["schemas"]["PatientCreated"];
                 };
             };
         };
@@ -4508,6 +4903,127 @@ export interface operations {
             };
         };
     };
+    patients_last_vitals_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this patient. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LastVitals"];
+                };
+            };
+        };
+    };
+    patients_photo_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this patient. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+        };
+    };
+    patients_reset_portal_password_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this patient. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalLogin"];
+                };
+            };
+        };
+    };
+    patients_visits_start_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this patient. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitDetail"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitDetail"];
+                };
+            };
+        };
+    };
+    patients_check_duplicate_retrieve: {
+        parameters: {
+            query?: {
+                dob?: string;
+                /** @description Patient id to leave out (when editing). */
+                exclude?: number;
+                name?: string;
+                phone?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Duplicates"];
+                };
+            };
+        };
+    };
     prescription_templates_list: {
         parameters: {
             query?: {
@@ -5187,6 +5703,71 @@ export interface operations {
                     "application/json": components["schemas"]["VisitDetail"];
                 };
             };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitNotReady"];
+                };
+            };
+            /** @description No response body */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    visits_history_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this visit. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitHistory"];
+                };
+            };
+        };
+    };
+    visits_history_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this visit. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["VisitHistoryRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["VisitHistoryRequest"];
+                "multipart/form-data": components["schemas"]["VisitHistoryRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitHistory"];
+                };
+            };
             /** @description No response body */
             409: {
                 headers: {
@@ -5285,6 +5866,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    visits_drafts_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftVisit"][];
+                };
             };
         };
     };

@@ -1,18 +1,38 @@
 """Patient and patient-history endpoints."""
 from typing import Any
 
-from django.db.models import Model, QuerySet
+from django.db.models import Model, OuterRef, QuerySet, Subquery
+from django.http import FileResponse
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
-from rest_framework import generics, viewsets
+from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view, inline_serializer
+from rest_framework import exceptions, generics, serializers, viewsets
+from rest_framework.decorators import action
+from rest_framework.filters import SearchFilter
 from rest_framework.permissions import BasePermission
+from rest_framework.request import Request
+from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 
-from apps.audit.mixins import AuditedViewSetMixin
-from apps.core.permissions import ADMIN, CLINICAL_ROLES, DOCTOR, RECEPTIONIST, STAFF_ROLES, role_access
+from apps.audit.mixins import AuditedViewSetMixin, log_action
+from apps.audit.models import AuditLog
+from apps.cases.models import Visit, Vitals
+from apps.cases import services as visit_services
+from apps.cases.serializers import VisitDetailSerializer, VitalsSerializer
+from apps.core.permissions import (
+    ADMIN,
+    CLINICAL_ROLES,
+    DOCTOR,
+    PATIENT,
+    RECEPTIONIST,
+    STAFF_ROLES,
+    IsOwnPatientRecord,
+    role_access,
+)
 from apps.core.schema import crud_schema
 
-from .filters import PatientFilter
+from .duplicates import find_duplicates
+from .filters import PatientFilter, PatientOrdering
 from .models import (
     Allergy,
     FamilyHistory,
@@ -23,14 +43,19 @@ from .models import (
     SocialHistory,
     SurgicalHistory,
 )
+from .portal import issue_portal_login
 from .serializers import (
     AllergySerializer,
+    DuplicateMatchSerializer,
+    DuplicateQuerySerializer,
     FamilyHistorySerializer,
     ImmunizationSerializer,
     MedicationSerializer,
     PastMedicalConditionSerializer,
+    PatientCreatedSerializer,
     PatientListSerializer,
     PatientSerializer,
+    PortalLoginSerializer,
     SocialHistorySerializer,
     SurgicalHistorySerializer,
 )
@@ -38,15 +63,19 @@ from .serializers import (
 PATIENT_PK = OpenApiParameter("patient_pk", int, OpenApiParameter.PATH, description="Patient database id")
 
 
-@crud_schema("Patients", "patient", "patients")
+@crud_schema("Patients", "patient", "patients", create=extend_schema(
+    tags=["Patients"], summary="Register a patient (also creates the portal login)",
+    responses={201: PatientCreatedSerializer},
+))
 class PatientViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Patient]):
     """Staff read; receptionists and doctors create/update. No delete (records are kept)."""
 
-    queryset = Patient.objects.select_related("created_by").prefetch_related("allergies")
+    queryset = Patient.objects.select_related("created_by", "user").prefetch_related("allergies")
     permission_classes = [role_access(read=STAFF_ROLES, write=(DOCTOR, RECEPTIONIST))]
     filterset_class = PatientFilter
+    filter_backends = [DjangoFilterBackend, SearchFilter, PatientOrdering]
     search_fields = ["patient_id", "first_name", "last_name", "phone"]
-    ordering_fields = ["created_at", "first_name", "last_name", "patient_id"]
+    ordering_fields = ["created_at", "first_name", "last_name", "patient_id", "date_of_birth", "last_visit"]
     ordering = ["-created_at"]
     http_method_names = ["get", "post", "put", "patch", "head", "options"]
     audit_view = True
@@ -54,8 +83,99 @@ class PatientViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Patient]):
     def get_serializer_class(self) -> type[BaseSerializer[Patient]]:
         return PatientListSerializer if self.action == "list" else PatientSerializer
 
+    def get_permissions(self) -> list[BasePermission]:
+        if self.action == "reset_portal_password":
+            return [role_access(read=(), write=(RECEPTIONIST, ADMIN))()]
+        if self.action == "start_visit":
+            return [role_access(read=(), write=(DOCTOR,))()]
+        if self.action == "photo":  # staff, or the patient the photo belongs to
+            return [role_access(read=(*STAFF_ROLES, PATIENT), write=())(), IsOwnPatientRecord()]
+        return super().get_permissions()
+
+    def get_queryset(self) -> QuerySet[Patient]:
+        queryset = super().get_queryset()
+        if self.action != "list":
+            return queryset
+        # Last consultation that actually started (a draft made at check-in doesn't count).
+        seen = Visit.objects.filter(patient=OuterRef("pk"), started_at__isnull=False).order_by("-started_at")
+        return queryset.annotate(last_visit=Subquery(seen.values("started_at")[:1]))
+
     def get_create_kwargs(self) -> dict[str, Any]:
         return {"created_by": self.request.user}
+
+    def perform_create(self, serializer: BaseSerializer[Any]) -> None:
+        super().perform_create(serializer)
+        patient = serializer.instance
+        for allergy in getattr(patient, "new_allergies", []):
+            log_action(self.request, AuditLog.Action.CREATE, instance=allergy, patient=patient)
+
+    def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        response = super().create(request, *args, **kwargs)
+        response["Cache-Control"] = "no-store"  # carries the temporary password
+        return response
+
+    @extend_schema(tags=["Visits"], summary="Start (or resume) today's case for this patient", request=None,
+                   responses={200: VisitDetailSerializer, 201: VisitDetailSerializer})
+    @action(detail=True, methods=["post"], url_path="visits/start")
+    def start_visit(self, request: Request, pk: str | None = None) -> Response:
+        """Doctors only. Returns the doctor's draft for this patient from today (200), e.g. the one made
+        at check-in, or creates a new DRAFT visit (201). Either way the consultation clock starts."""
+        patient = self.get_object()
+        visit, created = visit_services.start_visit(patient, request.user)
+        if created:
+            log_action(request, AuditLog.Action.CREATE, instance=visit, patient=patient)
+        data = VisitDetailSerializer(Visit.objects.get(pk=visit.pk), context={"request": request}).data
+        return Response(data, status=201 if created else 200)
+
+    @extend_schema(tags=["Patients"], summary="Issue a new temporary portal password", request=None,
+                   responses={200: PortalLoginSerializer})
+    @action(detail=True, methods=["post"], url_path="reset-portal-password")
+    def reset_portal_password(self, request: Request, pk: str | None = None) -> Response:
+        """Receptionist or admin. Also creates the login if the patient never had one."""
+        patient = self.get_object()
+        password = issue_portal_login(patient)
+        log_action(request, AuditLog.Action.UPDATE, instance=patient, patient=patient,
+                   details={"event": "portal_password_reset"})
+        response = Response({"username": patient.user.username, "temp_password": password})
+        response["Cache-Control"] = "no-store"
+        return response
+
+    @extend_schema(tags=["Patients"], summary="Find possible duplicate records",
+                   parameters=[DuplicateQuerySerializer],
+                   responses=inline_serializer("Duplicates", {"matches": DuplicateMatchSerializer(many=True)}))
+    @action(detail=False, methods=["get"], url_path="check-duplicate", pagination_class=None, filter_backends=[])
+    def check_duplicate(self, request: Request) -> Response:
+        """Matches the same phone number, or the same name (a matching birth date ranks it higher)."""
+        query = DuplicateQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        matches = find_duplicates(**query.validated_data)
+        return Response({"matches": DuplicateMatchSerializer(matches, many=True).data})
+
+    @extend_schema(tags=["Patients"], summary="Latest recorded vitals",
+                   responses=inline_serializer("LastVitals", {
+                       "recorded_at": serializers.DateTimeField(allow_null=True),
+                       "vitals": VitalsSerializer(allow_null=True),
+                   }))
+    @action(detail=True, methods=["get"], url_path="last-vitals")
+    def last_vitals(self, request: Request, pk: str | None = None) -> Response:
+        """Receptionists record vitals, so every staff role may read the latest set."""
+        patient = self.get_object()
+        vitals = Vitals.objects.filter(visit__patient=patient).order_by("-created_at").first()
+        return Response({
+            "recorded_at": vitals.created_at if vitals else None,
+            "vitals": VitalsSerializer(vitals).data if vitals else None,
+        })
+
+    @extend_schema(tags=["Patients"], summary="The patient's photo", responses={(200, "image/*"): bytes})
+    @action(detail=True, methods=["get"])
+    def photo(self, request: Request, pk: str | None = None) -> FileResponse:
+        """Served only after a permission check."""
+        patient = self.get_object()
+        if not patient.photo or not patient.photo.storage.exists(patient.photo.name):
+            raise exceptions.NotFound("This patient has no photo.")
+        response = FileResponse(patient.photo.open("rb"))
+        response["Cache-Control"] = "private, max-age=3600"
+        return response
 
 
 class PatientChildViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Any]):

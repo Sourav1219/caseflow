@@ -130,6 +130,10 @@ class CompletedVisitTests(APITestBase):
         super().setUp()
         self.auth(self.doctor)
         self.prescription = Prescription.objects.create(visit=self.visit, created_by=self.doctor)
+        # The required parts (Phase 8): vitals, a chief complaint and a diagnosis.
+        Vitals.objects.create(visit=self.visit, pulse=80)
+        ChiefComplaint.objects.create(visit=self.visit, complaint="Fever")
+        Diagnosis.objects.create(visit=self.visit, description="Viral fever")
         response = self.client.post(reverse("visit-complete", args=[self.visit.pk]))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["status"], "COMPLETED")

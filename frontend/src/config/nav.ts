@@ -29,6 +29,8 @@ export interface NavItem {
   icon: LucideIcon;
   /** One line used by the placeholder page. */
   about: string;
+  /** Has its own page, so the placeholder route doesn't generate it. */
+  built?: boolean;
 }
 
 /** Remembers whether the sidebar is collapsed (read by the server, written by the browser). */
@@ -48,12 +50,14 @@ export const NAV: Record<Role, NavItem[]> = {
       label: "Patients",
       icon: UsersIcon,
       about: "Search and open patient records.",
+      built: true,
     },
     {
       href: "/doctor/drafts",
       label: "Drafts",
       icon: NotebookPenIcon,
       about: "Visits you haven't completed.",
+      built: true,
     },
     {
       href: "/doctor/appointments",
@@ -80,12 +84,14 @@ export const NAV: Record<Role, NavItem[]> = {
       label: "Patients",
       icon: UsersIcon,
       about: "Find and update patient details.",
+      built: true,
     },
     {
       href: "/reception/new-patient",
       label: "New patient",
       icon: UserPlusIcon,
       about: "Register a new patient.",
+      built: true,
     },
     {
       href: "/reception/appointments",
@@ -109,7 +115,13 @@ export const NAV: Record<Role, NavItem[]> = {
       icon: ScrollTextIcon,
       about: "Who saw and changed what.",
     },
-    { href: "/admin/patients", label: "Patients", icon: UsersIcon, about: "Read-only patient records." },
+    {
+      href: "/admin/patients",
+      label: "Patients",
+      icon: UsersIcon,
+      about: "Read-only patient records.",
+      built: true,
+    },
   ],
   PATIENT: [
     { href: "/portal", label: "Home", icon: HomeIcon, about: "Your health records." },
@@ -134,7 +146,13 @@ export const NAV: Record<Role, NavItem[]> = {
 /** Pages reachable from the user menu but not in the sidebar. */
 const EXTRA_TITLES: Record<string, { label: string; icon: LucideIcon }> = {
   "/profile": { label: "Profile", icon: FileTextIcon },
+  "/doctor/new-patient": { label: "New patient", icon: UserPlusIcon },
 };
+
+/** Pages that live outside the sidebar's sections, matched by pattern. */
+const PATTERN_TITLES: { pattern: RegExp; label: string }[] = [
+  { pattern: /^\/doctor\/visits\/\d+$/, label: "Case" },
+];
 
 /** The nav item for this path: the longest matching href ("/doctor" only matches itself). */
 export function activeItem(role: Role, pathname: string): NavItem | undefined {
@@ -144,13 +162,29 @@ export function activeItem(role: Role, pathname: string): NavItem | undefined {
     .sort((a, b) => b.href.length - a.href.length)[0];
 }
 
+/** The last breadcrumb for pages below a nav item, e.g. /patients/12 or /patients/12/edit. */
+export function subPageTitle(role: Role, pathname: string): string | undefined {
+  const item = activeItem(role, pathname);
+  if (!item || item.href === pathname) return undefined;
+  if (/\/\d+\/edit$/.test(pathname)) return "Edit";
+  return /\/\d+$/.test(pathname) ? "Profile" : undefined;
+}
+
 export function pageTitle(role: Role, pathname: string): string {
-  return activeItem(role, pathname)?.label ?? EXTRA_TITLES[pathname]?.label ?? "CaseFlow";
+  return (
+    activeItem(role, pathname)?.label ??
+    EXTRA_TITLES[pathname]?.label ??
+    PATTERN_TITLES.find((entry) => entry.pattern.test(pathname))?.label ??
+    "CaseFlow"
+  );
 }
 
 /** Slugs of the one-level section pages under a role's home (for generateStaticParams). */
 export function sectionSlugs(role: Role): string[] {
-  return NAV[role].slice(1).map((item) => item.href.slice(ROLE_HOME[role].length + 1));
+  return NAV[role]
+    .slice(1)
+    .filter((item) => !item.built)
+    .map((item) => item.href.slice(ROLE_HOME[role].length + 1));
 }
 
 export function sectionItem(role: Role, slug: string): NavItem | undefined {

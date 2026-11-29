@@ -15,6 +15,23 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.core.permissions import is_clinical
+from apps.patients.models import (
+    FamilyHistory,
+    Medication,
+    PastMedicalCondition,
+    Patient,
+    SocialHistory,
+    SurgicalHistory,
+)
+from apps.patients.serializers import (
+    FamilyHistorySerializer,
+    MedicationSerializer,
+    PastMedicalConditionSerializer,
+    SocialHistorySerializer,
+    SurgicalHistorySerializer,
+)
+
+from . import services
 
 from .models import (
     ChiefComplaint,
@@ -26,6 +43,7 @@ from .models import (
     Visit,
     Vitals,
     validate_body_map,
+    validate_general_findings,
     validate_ros_data,
 )
 
@@ -90,8 +108,15 @@ class ReviewOfSystemsSerializer(serializers.ModelSerializer[ReviewOfSystems]):
 class ExaminationSerializer(serializers.ModelSerializer[Examination]):
     class Meta:
         model = Examination
-        fields = ["id", "general_examination", "systemic_examination", "body_map", "updated_at"]
+        fields = ["id", "general_examination", "general_findings", "systemic_examination", "body_map", "updated_at"]
         read_only_fields = ["id", "updated_at"]
+
+    def validate_general_findings(self, value: Any) -> Any:
+        try:
+            validate_general_findings(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+        return value
 
     def validate_body_map(self, value: Any) -> Any:
         try:
@@ -177,12 +202,35 @@ class VisitListSerializer(serializers.ModelSerializer[Visit]):
         return visit.doctor.get_full_name() or visit.doctor.username
 
 
+class MissingItemSerializer(serializers.Serializer[Any]):
+    section = serializers.CharField()
+    step = serializers.IntegerField()
+    message = serializers.CharField()
+
+
+class DraftVisitSerializer(VisitListSerializer):
+    """A draft in the doctor's Drafts list: what it's about and how far it got."""
+
+    complaints = serializers.SerializerMethodField()
+    steps_done = serializers.SerializerMethodField()
+
+    class Meta(VisitListSerializer.Meta):
+        fields = [*VisitListSerializer.Meta.fields, "updated_at", "complaints", "steps_done"]
+
+    def get_complaints(self, visit: Visit) -> list[str]:
+        return [complaint.complaint for complaint in visit.chief_complaints.all()][:3]
+
+    def get_steps_done(self, visit: Visit) -> list[int]:
+        return services.steps_done(visit)
+
+
 class VisitDetailSerializer(PrivateNotesMixin, serializers.ModelSerializer[Visit]):
     """Full visit with every case-taking section nested. See module docstring for PATCH rules."""
 
     patient_detail = PatientBriefSerializer(source="patient", read_only=True)
     doctor_name = serializers.SerializerMethodField()
     prescription_id = serializers.SerializerMethodField()
+    missing_for_completion = serializers.SerializerMethodField()
     vitals = VitalsSerializer(required=False, allow_null=True)
     chief_complaints = ChiefComplaintSerializer(many=True, required=False)
     present_illness = PresentIllnessSerializer(required=False, allow_null=True)
@@ -198,9 +246,10 @@ class VisitDetailSerializer(PrivateNotesMixin, serializers.ModelSerializer[Visit
             "previous_visit", "status", "started_at", "completed_at", "investigations_advised", "advice",
             "follow_up_date", "doctor_private_notes", "prescription_id", "vitals", "chief_complaints",
             "present_illness", "review_of_systems", "examination", "diagnoses", "complaint_progress",
-            "created_at", "updated_at",
+            "history_snapshot", "history_reviewed_at", "missing_for_completion", "created_at", "updated_at",
         ]
-        read_only_fields = ["doctor", "status", "started_at", "completed_at", "created_at", "updated_at"]
+        read_only_fields = ["doctor", "status", "started_at", "completed_at", "history_snapshot",
+                            "history_reviewed_at", "created_at", "updated_at"]
         extra_kwargs = {"appointment": {"required": False}, "previous_visit": {"required": False}}
 
     def get_doctor_name(self, visit: Visit) -> str:
@@ -211,6 +260,13 @@ class VisitDetailSerializer(PrivateNotesMixin, serializers.ModelSerializer[Visit
         from apps.prescriptions.models import Prescription
 
         return Prescription.objects.filter(visit=visit).values_list("id", flat=True).first()
+
+    @extend_schema_field(MissingItemSerializer(many=True))
+    def get_missing_for_completion(self, visit: Visit) -> list[dict[str, Any]]:
+        """Empty once the visit can be completed (same check as POST /complete/)."""
+        if visit.status == Visit.Status.COMPLETED:
+            return []
+        return services.missing_for_completion(visit)
 
     def to_representation(self, instance: Visit) -> dict[str, Any]:
         return self.strip_private(super().to_representation(instance))
@@ -286,3 +342,97 @@ class VisitDetailSerializer(PrivateNotesMixin, serializers.ModelSerializer[Visit
                     item = {"order": index, **item}
                 rows.append(model(visit=visit, **item))
             model.objects.bulk_create(rows)
+
+
+# ---------- Step 4: the patient's past, family and social history, edited inside a visit ----------
+
+
+class ConditionItemSerializer(PastMedicalConditionSerializer):
+    id = serializers.IntegerField(required=False)
+
+
+class SurgeryItemSerializer(SurgicalHistorySerializer):
+    id = serializers.IntegerField(required=False)
+
+
+class FamilyItemSerializer(FamilyHistorySerializer):
+    id = serializers.IntegerField(required=False)
+
+
+class MedicationItemSerializer(MedicationSerializer):
+    id = serializers.IntegerField(required=False)
+
+
+HISTORY_LISTS: dict[str, type[Model]] = {
+    "conditions": PastMedicalCondition,
+    "surgeries": SurgicalHistory,
+    "family_history": FamilyHistory,
+    "medications": Medication,
+}
+
+
+class VisitHistorySerializer(serializers.Serializer[Any]):
+    """Patient-level history as seen and edited in step 4 of the case wizard.
+
+    PUT semantics per list that is sent: rows with an id (of this patient) are updated, rows without
+    one are added and the patient's other rows are removed. Lists that aren't sent are left alone.
+    social_history is upserted. `unchanged: true` ("No change since last visit") writes nothing.
+    Every save also stores a snapshot on the visit and stamps history_reviewed_at.
+    """
+
+    conditions = ConditionItemSerializer(many=True, required=False)
+    surgeries = SurgeryItemSerializer(many=True, required=False)
+    family_history = FamilyItemSerializer(many=True, required=False)
+    medications = MedicationItemSerializer(many=True, required=False)
+    social_history = SocialHistorySerializer(required=False, allow_null=True)
+    unchanged = serializers.BooleanField(required=False, write_only=True)
+    reviewed_at = serializers.DateTimeField(read_only=True, allow_null=True)
+
+    @staticmethod
+    def read(patient: Patient, reviewed_at: Any = None) -> dict[str, Any]:
+        """The patient's current history in this serializer's output shape."""
+        social = SocialHistory.objects.filter(patient=patient).first()
+        return {
+            "conditions": PastMedicalConditionSerializer(patient.past_conditions.all(), many=True).data,
+            "surgeries": SurgicalHistorySerializer(patient.surgeries.all(), many=True).data,
+            "family_history": FamilyHistorySerializer(patient.family_history.all(), many=True).data,
+            "medications": MedicationSerializer(patient.medications.all(), many=True).data,
+            "social_history": SocialHistorySerializer(social).data if social else None,
+            "reviewed_at": reviewed_at,
+        }
+
+    @transaction.atomic
+    def save_for(self, visit: Visit) -> dict[str, Any]:
+        """Write the validated history to the patient and snapshot it on the visit."""
+        from django.utils import timezone
+
+        data = self.validated_data
+        patient = visit.patient
+        if not data.get("unchanged"):
+            for name, model in HISTORY_LISTS.items():
+                if name not in data:
+                    continue
+                rows = model.objects.filter(patient=patient)
+                keep = {item["id"] for item in data[name] if item.get("id")}
+                unknown = keep - set(rows.values_list("id", flat=True))
+                if unknown:
+                    raise serializers.ValidationError({name: [f"Unknown ids for this patient: {sorted(unknown)}."]})
+                rows.exclude(id__in=keep).delete()
+                for item in data[name]:
+                    values = {key: value for key, value in item.items() if key != "id"}
+                    row = rows.get(pk=item["id"]) if item.get("id") else model(patient=patient)
+                    for key, value in values.items():
+                        setattr(row, key, value)
+                    row.save()
+            if "social_history" in data:
+                social = data["social_history"]
+                if social is None:
+                    SocialHistory.objects.filter(patient=patient).delete()
+                else:
+                    SocialHistory.objects.update_or_create(patient=patient, defaults=social)
+        snapshot = self.read(patient)
+        snapshot.pop("reviewed_at")
+        visit.history_snapshot = snapshot
+        visit.history_reviewed_at = timezone.now()
+        visit.save(update_fields=["history_snapshot", "history_reviewed_at", "updated_at"])
+        return self.read(patient, visit.history_reviewed_at)

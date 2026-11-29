@@ -1,5 +1,7 @@
 """Patient demographics and background history (taken once, updated over time)."""
 import datetime
+import os
+import uuid
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -38,8 +40,9 @@ class PatientIdSequence(models.Model):
 
 
 def patient_photo_path(instance: "Patient", filename: str) -> str:
-    """Store photos under the patient's own folder."""
-    return f"patients/{instance.patient_id}/photo/{filename}"
+    """Store photos under the patient's own folder, with a random name so URLs can't be guessed."""
+    extension = os.path.splitext(filename)[1].lower() or ".jpg"
+    return f"patients/{instance.patient_id}/photo/{uuid.uuid4().hex}{extension}"
 
 
 class Patient(TimeStampedModel):

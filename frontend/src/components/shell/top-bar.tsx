@@ -15,7 +15,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
-import { pageTitle } from "@/config/nav";
+import { activeItem, pageTitle, subPageTitle } from "@/config/nav";
 import { ROLE_HOME, ROLE_LABEL } from "@/lib/auth/roles";
 
 import { CommandMenu } from "./command-menu";
@@ -27,6 +27,8 @@ export function TopBar({ menuButton }: { menuButton?: ReactNode }) {
   const pathname = usePathname();
   const title = pageTitle(role, pathname);
   const home = ROLE_HOME[role];
+  const subPage = subPageTitle(role, pathname);
+  const parent = activeItem(role, pathname)?.href;
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-line bg-paper px-3 sm:px-6">
@@ -46,8 +48,22 @@ export function TopBar({ menuButton }: { menuButton?: ReactNode }) {
             </BreadcrumbItem>
             <BreadcrumbSeparator />
             <BreadcrumbItem>
-              <BreadcrumbPage>{title}</BreadcrumbPage>
+              {subPage && parent ? (
+                <BreadcrumbLink asChild>
+                  <Link href={parent}>{title}</Link>
+                </BreadcrumbLink>
+              ) : (
+                <BreadcrumbPage>{title}</BreadcrumbPage>
+              )}
             </BreadcrumbItem>
+            {subPage ? (
+              <>
+                <BreadcrumbSeparator />
+                <BreadcrumbItem>
+                  <BreadcrumbPage>{subPage}</BreadcrumbPage>
+                </BreadcrumbItem>
+              </>
+            ) : null}
           </BreadcrumbList>
         </Breadcrumb>
       </div>

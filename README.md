@@ -79,16 +79,24 @@ Raw OpenAPI schema: `/api/schema/`. In the browser the frontend always calls `/a
 `localhost:3000`, and Next.js proxies it to Django, so the cookies stay first-party.
 
 ### Demo logins (after `python manage.py seed_demo`)
-| Role | Username | Password |
-|---|---|---|
-| Admin | `admin_demo` | `Demo@1234` |
-| Doctor | `dr_mehta`, `dr_iyer` | `Demo@1234` |
-| Receptionist | `reception` | `Demo@1234` |
+Password for every account: `Demo@1234`.
 
-The demo data has no portal logins. To try the patient portal and the forced password change, create
-two extra users (inside `backend/` with the venv active):
+| Role | Username | Notes |
+|---|---|---|
+| Admin | `admin_demo` | also signs in to Django admin (`:8000/admin/`) |
+| Doctor | `dr_mehta`, `dr_iyer` | |
+| Receptionist | `reception` | |
+| Patient | `PCT-<year>-0002` | portal, ready to use (e.g. `PCT-2026-0002`) |
+| Patient | `PCT-<year>-0003` | asked to change the password at first login |
+
+To create or reset these logins without touching any patient data (for example after changing a demo
+password), run inside `backend/` with the venv active (works only with `DEBUG=True`):
 ```bash
-python manage.py shell -c "from apps.accounts.models import User; User.objects.create_user('patient_demo', password='Demo@1234', role='PATIENT', first_name='Asha')"
+python manage.py seed_demo --logins
+```
+Other seeded patients have no portal login until reception or admin uses **Create portal login**.
+To try the forced password change for staff:
+```bash
 python manage.py shell -c "from apps.accounts.models import User; User.objects.create_user('newstaff_demo', password='Demo@1234', role='RECEPTIONIST', first_name='Neha', must_change_password=True)"
 ```
 
@@ -110,6 +118,14 @@ python manage.py shell -c "from apps.accounts.models import User; User.objects.c
 4. A `401` means the access token expired: call `POST /api/auth/refresh/` (rotates the refresh
    cookie) and retry once. If refresh also returns 401, send the user to the login page.
 5. Login is limited to 5 attempts per minute per IP (`429` after that).
+6. While an account still has a temporary password (`must_change_password`), Django answers `403` to
+   everything except `auth/me/`, `auth/change-password/`, `auth/logout/` (and login/refresh).
+
+### Patient portal logins
+Registering a patient (`POST patients/`) also creates their portal account: the username is the
+patient ID and the response carries `temp_password` **once** (only its hash is stored). Allergies can
+be sent with that first request; afterwards only doctors change them. Reception or admin can issue a
+new temporary password. Apart from the two demo patient logins below, seeded patients have none until one is issued.
 
 Every error has the shape `{"detail": "message", "errors": {"field": ["message"]}}`. Nested fields
 use dotted paths, e.g. `chief_complaints.0.complaint`.
@@ -121,12 +137,18 @@ R = read, W = create/update, — = no access. Lists are paginated (`?page=`, `?p
 |---|---|---|---|---|
 | `POST auth/login/`, `auth/logout/`, `auth/refresh/`, `GET auth/csrf/` | ✓ | ✓ | ✓ | ✓ |
 | `GET auth/me/`, `POST auth/change-password/` | ✓ | ✓ | ✓ | ✓ |
-| `patients/` (search `patient_id`, name, phone; filter `gender`, `blood_group`, `created_after/before`) | RW | RW | R | — |
+| `patients/` (search `patient_id`, name, phone; filter `gender`, `blood_group`, `age_min/max`, `created_after/before`; order incl. `last_visit`) | RW | RW | R | — |
+| `GET patients/check-duplicate/?phone=&name=&dob=`, `GET patients/{id}/last-vitals/` | R | R | R | — |
+| `POST patients/{id}/reset-portal-password/` | — | W | W | — |
+| `GET patients/{id}/photo/` (the only way to read a photo) | R | R | R | own |
 | `patients/{id}/allergies/` | RW | R | R | — |
 | `patients/{id}/conditions/`, `surgeries/`, `family-history/`, `medications/`, `immunizations/` | RW | — | R | — |
 | `patients/{id}/social-history/` (GET / PUT / PATCH) | RW | — | R | — |
 | `visits/` (filter `patient`, `doctor`, `status`, `date_after/before`; PATCH saves nested sections) | RW | — | R | — |
-| `POST visits/{id}/complete/` (visit becomes read-only; edits then return 409) | W | — | — | — |
+| `POST patients/{id}/visits/start/` (today's draft for this patient and doctor, else a new one: 200 / 201) | W | — | — | — |
+| `GET visits/drafts/` (the signed-in doctor's open drafts, with `steps_done`) | R | — | — | — |
+| `visits/{id}/history/` (GET / PUT: the patient's past, family, social history and medications; PUT also snapshots it on the visit) | RW | — | R | — |
+| `POST visits/{id}/complete/` (needs vitals, a chief complaint and a diagnosis, else 400 with `missing`; then read-only, edits return 409) | W | — | — | — |
 | `visits/{id}/vitals/` (GET / PUT / PATCH) | RW | RW | R | — |
 | `prescriptions/` (items nested) | RW | — | R | — |
 | `prescription-templates/` (own only) | RW | — | — | — |
@@ -165,7 +187,9 @@ pnpm gen:api          # regenerate src/types/api.d.ts from the running Django (h
 - **Landing page:** sections live in `src/components/landing/` (copy in `content.ts`), about-page details in `src/content/about.ts` (team and college are placeholders to fill in). The 3D heart loads only on screens of 768px and up, after the page has loaded, and never with reduced motion.
 - Route groups: `(marketing)` landing/about, `(auth)` login/change-password, `(app)` doctor/reception/admin, `(portal)` patient portal.
 - **Signing in:** `src/proxy.ts` sends visitors without auth cookies to `/login?next=…`; the signed-in layouts then ask Django who the user is (`src/components/auth/session-guard.tsx`) and send the wrong role to `/403`. Client components use `useAuth()` for `{ user, role, logout }`.
-- **Navigation:** sidebar items, page titles and the placeholder pages all come from `src/config/nav.ts`. A later screen is a new `page.tsx` at the same path.
+- **Navigation:** sidebar items, page titles and the placeholder pages all come from `src/config/nav.ts`. A later screen is a new `page.tsx` at the same path (mark its nav item `built`).
+- **Patient screens:** `src/components/patients/` is shared by reception, doctors and (read-only) admins; what each role sees comes from `src/lib/patients/access.ts`.
+- **Case wizard:** `/doctor/visits/{id}` (`src/components/visits/`, reference data in `src/lib/visits/clinical.ts`). Start it from a patient's profile ("Start case") or resume from Drafts. Each step autosaves its own section 1.5 s after the last change (Ctrl+S saves now; Ctrl+→ / Ctrl+← change step). Voice dictation needs a browser with the Web Speech API (Chrome, Edge, Safari); elsewhere the mic button is hidden.
 - **Client IP:** `src/instrumentation.ts` removes any `X-Forwarded-For` sent by a client, so Django's audit log and login limit see the real address. Behind your own reverse proxy that sets the header, set `TRUST_FORWARDED_FOR=1`.
 
 ## Tests

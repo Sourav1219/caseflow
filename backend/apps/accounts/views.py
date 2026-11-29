@@ -19,7 +19,6 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.settings import api_settings as jwt_settings
-from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.audit.mixins import AuditedViewSetMixin, log_action
@@ -38,17 +37,12 @@ from .serializers import (
     StaffCreatedSerializer,
     StaffSerializer,
 )
+from .tokens import blacklist_all_tokens
 
 DetailSerializer = inline_serializer("Detail", {"detail": serializers.CharField()})
 ErrorSerializer = inline_serializer(
     "Error", {"detail": serializers.CharField(), "errors": serializers.DictField(child=serializers.ListField())}
 )
-
-
-def blacklist_all_tokens(user: User) -> None:
-    """Invalidate every refresh token the user holds (log out all sessions)."""
-    for token in OutstandingToken.objects.filter(user=user):
-        BlacklistedToken.objects.get_or_create(token=token)
 
 
 class PublicAuthView(APIView):
@@ -60,6 +54,7 @@ class PublicAuthView(APIView):
 
     authentication_classes: list[type] = []
     permission_classes = [AllowAny]
+    allow_temporary_password = True  # logout must work before the password is changed
 
     def get_authenticate_header(self, request: Request) -> str:
         return 'Cookie realm="api"'  # makes AuthenticationFailed a 401, not 403
@@ -166,6 +161,7 @@ class MeView(APIView):
     """The logged-in user."""
 
     permission_classes = [IsAuthenticated]
+    allow_temporary_password = True
 
     @extend_schema(summary="Current user", responses={200: MeSerializer, 401: ErrorSerializer})
     def get(self, request: Request) -> Response:
@@ -178,6 +174,7 @@ class ChangePasswordView(APIView):
     """Change own password; logs out other sessions and issues fresh cookies."""
 
     permission_classes = [IsAuthenticated]
+    allow_temporary_password = True
 
     @extend_schema(summary="Change password", request=ChangePasswordSerializer,
                    responses={200: MeSerializer, 400: ErrorSerializer})

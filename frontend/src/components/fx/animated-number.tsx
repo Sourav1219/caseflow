@@ -33,7 +33,7 @@ export function AnimatedNumber({
   countOnView = true,
 }: AnimatedNumberProps) {
   const ref = useRef<HTMLSpanElement>(null);
-  const inView = useInView(ref, { once: true, margin: "-40px" });
+  const inView = useInView(ref, { once: true, margin: "-40px 0px" });
   const shown = countOnView && !inView ? 0 : value;
 
   return (

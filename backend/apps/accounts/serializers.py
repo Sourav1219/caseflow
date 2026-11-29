@@ -1,4 +1,5 @@
 """Serializers for auth, the current user, staff management and the doctor list."""
+import re
 from typing import Any
 
 from django.contrib.auth import authenticate, password_validation
@@ -20,7 +21,8 @@ class LoginSerializer(serializers.Serializer[Any]):
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         identifier = attrs["username_or_email"].strip()
-        username = identifier
+        # Portal usernames are patient IDs; accept them typed in lower case.
+        username = identifier.upper() if re.fullmatch(r"(?i)pct-\d{4}-\d+", identifier) else identifier
         if "@" in identifier:
             matches = list(User.objects.filter(email__iexact=identifier).values_list("username", flat=True)[:2])
             if len(matches) == 1:

@@ -1,0 +1,269 @@
+/**
+ * Clinical reference data for the case wizard: the 8 steps, vitals ranges and hints, BMI categories,
+ * review-of-systems symptoms, general examination signs and suggestion lists.
+ * Ranges are for adults and only colour the field with a hint; they never block saving.
+ */
+import {
+  ActivityIcon,
+  ClipboardCheckIcon,
+  HeartPulseIcon,
+  HistoryIcon,
+  ListChecksIcon,
+  MessageSquareTextIcon,
+  NotebookPenIcon,
+  StethoscopeIcon,
+  type LucideIcon,
+} from "lucide-react";
+
+import type { MissingItem, RosData, VisitDetail } from "./types";
+
+export interface WizardStep {
+  number: number;
+  title: string;
+  short: string;
+  icon: LucideIcon;
+}
+
+export const WIZARD_STEPS: WizardStep[] = [
+  { number: 1, title: "Vitals", short: "Vitals", icon: HeartPulseIcon },
+  { number: 2, title: "Chief complaints", short: "Complaints", icon: MessageSquareTextIcon },
+  { number: 3, title: "History of present illness", short: "Present illness", icon: ActivityIcon },
+  { number: 4, title: "Past, family and social history", short: "History", icon: HistoryIcon },
+  { number: 5, title: "Review of systems", short: "Systems", icon: ListChecksIcon },
+  { number: 6, title: "Examination", short: "Examination", icon: StethoscopeIcon },
+  { number: 7, title: "Diagnosis and plan", short: "Diagnosis", icon: NotebookPenIcon },
+  { number: 8, title: "Review and complete", short: "Review", icon: ClipboardCheckIcon },
+];
+
+export const LAST_STEP = WIZARD_STEPS.length;
+
+/** Steps that already hold data (same rules as the backend's Drafts list). */
+export function stepsDone(visit: VisitDetail, ros: RosData): Set<number> {
+  const vitals = visit.vitals;
+  const vitalKeys = [
+    "bp_systolic",
+    "bp_diastolic",
+    "pulse",
+    "temperature_c",
+    "respiratory_rate",
+    "spo2",
+    "weight_kg",
+    "height_cm",
+  ] as const;
+  const done = new Set<number>();
+  if (vitals && vitalKeys.some((key) => vitals[key] !== null && vitals[key] !== undefined)) done.add(1);
+  if (visit.chief_complaints?.length) done.add(2);
+  if (visit.present_illness) done.add(3);
+  if (visit.history_reviewed_at) done.add(4);
+  if (Object.values(ros).some((entry) => entry.positives.length || entry.negatives.length)) done.add(5);
+  if (visit.examination) done.add(6);
+  if (visit.diagnoses?.length) done.add(7);
+  return done;
+}
+
+export function missingByStep(missing: MissingItem[]): Map<number, string[]> {
+  const map = new Map<number, string[]>();
+  for (const item of missing) map.set(item.step, [...(map.get(item.step) ?? []), item.message]);
+  return map;
+}
+
+/* ---------- Vitals ---------- */
+
+export type Flag = { tone: "warn" | "alert"; hint: string } | null;
+
+type Rule = { below?: number; above?: number; tone: "warn" | "alert"; hint: string };
+
+/** Checked in order; the first rule that matches wins (so put the most serious first). */
+const RULES: Record<string, Rule[]> = {
+  bp_systolic: [
+    { above: 179, tone: "alert", hint: "Very high: hypertensive crisis range." },
+    { below: 90, tone: "alert", hint: "Low systolic pressure." },
+    { above: 139, tone: "warn", hint: "High (≥ 140)." },
+    { above: 129, tone: "warn", hint: "Elevated (130–139)." },
+  ],
+  bp_diastolic: [
+    { above: 119, tone: "alert", hint: "Very high diastolic pressure." },
+    { above: 89, tone: "warn", hint: "High (≥ 90)." },
+    { below: 60, tone: "warn", hint: "Low diastolic pressure." },
+  ],
+  pulse: [
+    { above: 130, tone: "alert", hint: "Marked tachycardia." },
+    { below: 45, tone: "alert", hint: "Marked bradycardia." },
+    { above: 100, tone: "warn", hint: "Tachycardia (> 100)." },
+    { below: 60, tone: "warn", hint: "Bradycardia (< 60)." },
+  ],
+  temperature_c: [
+    { above: 39.4, tone: "alert", hint: "High fever (≥ 39.5 °C)." },
+    { below: 35, tone: "alert", hint: "Hypothermia (< 35 °C)." },
+    { above: 37.9, tone: "warn", hint: "Fever (≥ 38 °C)." },
+    { above: 37.4, tone: "warn", hint: "Low-grade fever." },
+  ],
+  respiratory_rate: [
+    { above: 30, tone: "alert", hint: "Very fast breathing (> 30)." },
+    { below: 10, tone: "alert", hint: "Very slow breathing (< 10)." },
+    { above: 20, tone: "warn", hint: "Fast breathing (> 20)." },
+  ],
+  spo2: [
+    { below: 90, tone: "alert", hint: "SpO₂ below 90%: hypoxia." },
+    { below: 94, tone: "warn", hint: "SpO₂ below 94%." },
+  ],
+};
+
+export function vitalFlag(field: string, raw: string): Flag {
+  const value = Number(raw);
+  if (raw.trim() === "" || Number.isNaN(value)) return null;
+  for (const rule of RULES[field] ?? []) {
+    if (
+      (rule.above !== undefined && value > rule.above) ||
+      (rule.below !== undefined && value < rule.below)
+    ) {
+      return { tone: rule.tone, hint: rule.hint };
+    }
+  }
+  return null;
+}
+
+export function computeBmi(weightKg: string, heightCm: string): number | null {
+  const weight = Number(weightKg);
+  const height = Number(heightCm) / 100;
+  if (!weight || !height) return null;
+  return Math.round((weight / (height * height)) * 10) / 10;
+}
+
+/** Asian (WHO expert consultation) cut-offs, used in Indian clinical practice. */
+export function bmiCategory(bmi: number): { label: string; tone: "ok" | "warn" | "alert" } {
+  if (bmi < 18.5) return { label: "Underweight", tone: "warn" };
+  if (bmi < 23) return { label: "Normal", tone: "ok" };
+  if (bmi < 25) return { label: "Overweight", tone: "warn" };
+  if (bmi < 30) return { label: "Obese (class I)", tone: "alert" };
+  return { label: "Obese (class II)", tone: "alert" };
+}
+
+/* ---------- Complaints and present illness ---------- */
+
+export const COMPLAINT_SUGGESTIONS = [
+  "Fever",
+  "Cough",
+  "Cold and running nose",
+  "Headache",
+  "Body ache",
+  "Sore throat",
+  "Breathlessness",
+  "Chest pain",
+  "Abdominal pain",
+  "Vomiting",
+  "Loose stools",
+  "Burning micturition",
+  "Joint pain",
+  "Back pain",
+  "Giddiness",
+  "Fatigue",
+  "Rash",
+  "Itching",
+  "Palpitations",
+  "Weight loss",
+];
+
+export const DURATION_UNITS = [
+  { value: "HOURS", label: "hours" },
+  { value: "DAYS", label: "days" },
+  { value: "WEEKS", label: "weeks" },
+  { value: "MONTHS", label: "months" },
+  { value: "YEARS", label: "years" },
+] as const;
+
+export const ASSOCIATED_SYMPTOMS = [
+  "Fever",
+  "Chills",
+  "Nausea",
+  "Vomiting",
+  "Sweating",
+  "Fatigue",
+  "Loss of appetite",
+  "Dizziness",
+  "Cough",
+  "Breathlessness",
+  "Rash",
+  "Weight loss",
+];
+
+/* ---------- Review of systems ---------- */
+
+export const ROS_SYSTEMS: { key: string; label: string; symptoms: string[] }[] = [
+  {
+    key: "general",
+    label: "General",
+    symptoms: ["Fever", "Weight loss", "Fatigue", "Night sweats", "Loss of appetite"],
+  },
+  {
+    key: "cardiovascular",
+    label: "Cardiovascular",
+    symptoms: ["Chest pain", "Palpitations", "Breathless on exertion", "Orthopnoea", "Leg swelling"],
+  },
+  {
+    key: "respiratory",
+    label: "Respiratory",
+    symptoms: ["Cough", "Sputum", "Wheeze", "Breathlessness", "Haemoptysis"],
+  },
+  {
+    key: "gastrointestinal",
+    label: "Gastrointestinal",
+    symptoms: ["Nausea", "Vomiting", "Abdominal pain", "Diarrhoea", "Constipation", "Blood in stool"],
+  },
+  {
+    key: "genitourinary",
+    label: "Genitourinary",
+    symptoms: ["Burning micturition", "Frequency", "Urgency", "Haematuria", "Discharge"],
+  },
+  {
+    key: "musculoskeletal",
+    label: "Musculoskeletal",
+    symptoms: ["Joint pain", "Joint swelling", "Back pain", "Stiffness", "Muscle weakness"],
+  },
+  {
+    key: "neurological",
+    label: "Neurological",
+    symptoms: ["Headache", "Dizziness", "Numbness", "Weakness", "Seizures"],
+  },
+  { key: "skin", label: "Skin", symptoms: ["Rash", "Itching", "Lesions", "Hair loss"] },
+  {
+    key: "endocrine",
+    label: "Endocrine",
+    symptoms: ["Excessive thirst", "Excessive urination", "Heat intolerance", "Cold intolerance"],
+  },
+  {
+    key: "psychiatric",
+    label: "Psychiatric",
+    symptoms: ["Low mood", "Anxiety", "Poor sleep", "Poor concentration"],
+  },
+  {
+    key: "ent",
+    label: "Ear, nose and throat",
+    symptoms: ["Sore throat", "Ear pain", "Nasal congestion", "Hearing loss"],
+  },
+  { key: "eyes", label: "Eyes", symptoms: ["Blurred vision", "Eye pain", "Redness", "Discharge"] },
+];
+
+/* ---------- Examination ---------- */
+
+export const GENERAL_SIGNS = [
+  { key: "pallor", label: "Pallor" },
+  { key: "icterus", label: "Icterus" },
+  { key: "cyanosis", label: "Cyanosis" },
+  { key: "clubbing", label: "Clubbing" },
+  { key: "lymphadenopathy", label: "Lymphadenopathy" },
+  { key: "oedema", label: "Oedema" },
+];
+
+export const SYSTEMIC_EXAMS = [
+  { key: "cardiovascular", label: "Cardiovascular", placeholder: "e.g. S1 S2 heard, no murmurs" },
+  {
+    key: "respiratory",
+    label: "Respiratory",
+    placeholder: "e.g. Bilateral air entry equal, no added sounds",
+  },
+  { key: "abdomen", label: "Abdomen", placeholder: "e.g. Soft, non-tender, no organomegaly" },
+  { key: "cns", label: "Central nervous system", placeholder: "e.g. Conscious, oriented, no focal deficit" },
+  { key: "musculoskeletal", label: "Musculoskeletal", placeholder: "e.g. Full range of movement" },
+  { key: "other", label: "Other findings", placeholder: "Anything else examined" },
+];

@@ -37,7 +37,11 @@ def enforce_csrf(request: Request) -> None:
 
 
 class CookieJWTAuthentication(JWTAuthentication):
-    """Reads the access token from the httpOnly `access` cookie (no Authorization header)."""
+    """Reads the access token from the httpOnly `access` cookie (no Authorization header).
+
+    A user who still has a temporary password (must_change_password) is refused everywhere except
+    views marked `allow_temporary_password = True` (me, change password, logout).
+    """
 
     def authenticate(self, request: Request) -> tuple[User, Token] | None:  # type: ignore[override]
         raw = request.COOKIES.get(settings.AUTH_COOKIE_ACCESS)
@@ -46,6 +50,9 @@ class CookieJWTAuthentication(JWTAuthentication):
         validated = self.get_validated_token(raw.encode())
         user: Any = self.get_user(validated)  # rejects deleted and inactive users
         enforce_csrf(request)
+        view = (request.parser_context or {}).get("view")
+        if user.must_change_password and not getattr(view, "allow_temporary_password", False):
+            raise exceptions.PermissionDenied("Change your temporary password to continue.")
         return user, validated
 
     def authenticate_header(self, request: Request) -> str:

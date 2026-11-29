@@ -2,8 +2,8 @@
 from typing import Any
 
 from django.db.models import QuerySet
-from drf_spectacular.utils import extend_schema
-from rest_framework import status, viewsets
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
@@ -19,7 +19,14 @@ from apps.core.schema import crud_schema
 from . import services
 from .filters import VisitFilter
 from .models import Visit, Vitals
-from .serializers import VisitDetailSerializer, VisitListSerializer, VitalsSerializer
+from .serializers import (
+    DraftVisitSerializer,
+    MissingItemSerializer,
+    VisitDetailSerializer,
+    VisitHistorySerializer,
+    VisitListSerializer,
+    VitalsSerializer,
+)
 
 COMPLETED_MESSAGE = "This visit is completed and can no longer be edited."
 
@@ -47,6 +54,8 @@ class VisitViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Visit]):
     def get_permissions(self) -> list[BasePermission]:
         if self.action == "vitals":
             return [role_access(read=(DOCTOR, ADMIN, RECEPTIONIST), write=(DOCTOR, RECEPTIONIST))()]
+        if self.action == "drafts":
+            return [role_access(read=(DOCTOR,), write=())()]
         return [role_access(read=CLINICAL_ROLES, write=(DOCTOR,))()]
 
     def get_serializer_class(self) -> type[BaseSerializer[Any]]:
@@ -54,6 +63,10 @@ class VisitViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Visit]):
             return VisitListSerializer
         if self.action == "vitals":
             return VitalsSerializer
+        if self.action == "drafts":
+            return DraftVisitSerializer
+        if self.action == "history":
+            return VisitHistorySerializer
         return VisitDetailSerializer
 
     def get_create_kwargs(self) -> dict[str, Any]:
@@ -78,18 +91,74 @@ class VisitViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Visit]):
         ensure_editable(instance)
         super().perform_destroy(instance)
 
-    @extend_schema(tags=["Visits"], summary="Complete a visit (makes it read-only)", request=None,
-                   responses={200: VisitDetailSerializer, 409: None})
+    @extend_schema(
+        tags=["Visits"], summary="Complete a visit (makes it read-only)", request=None,
+        responses={
+            200: VisitDetailSerializer,
+            400: inline_serializer("VisitNotReady", {
+                "detail": serializers.CharField(),
+                "errors": serializers.DictField(child=serializers.ListField(child=serializers.CharField())),
+                "missing": MissingItemSerializer(many=True),
+            }),
+            409: None,
+        },
+    )
     @action(detail=True, methods=["post"])
     def complete(self, request: Request, pk: str | None = None) -> Response:
-        """Sets status COMPLETED and completed_at; the linked appointment becomes COMPLETED."""
+        """Checks the required parts (vitals, a chief complaint, a diagnosis); if any is missing returns
+        400 with `missing`. Otherwise sets COMPLETED and completed_at (the visit is locked from now on)
+        and the linked appointment becomes COMPLETED."""
         visit = self.get_object()
         if visit.status == Visit.Status.COMPLETED:
             raise Conflict("This visit is already completed.")
+        missing = services.missing_for_completion(visit)
+        if missing:
+            return Response(
+                {
+                    "detail": "This visit can't be completed yet.",
+                    "errors": {item["section"]: [item["message"]] for item in missing},
+                    "missing": missing,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         services.complete_visit(visit)
         log_action(request, AuditLog.Action.UPDATE, instance=visit, patient=visit.patient,
                    details={"fields": ["status", "completed_at"]})
         return Response(self.get_serializer(Visit.objects.get(pk=visit.pk)).data)
+
+    @extend_schema(tags=["Visits"], summary="The signed-in doctor's open drafts",
+                   responses={200: DraftVisitSerializer(many=True)})
+    @action(detail=False, methods=["get"], pagination_class=None, filter_backends=[])
+    def drafts(self, request: Request) -> Response:
+        """Drafts of the signed-in doctor, most recently touched first (not paginated)."""
+        visits = (
+            Visit.objects.filter(doctor=request.user, status=Visit.Status.DRAFT)
+            .select_related("patient", "doctor", "vitals", "present_illness", "review_of_systems", "examination")
+            .prefetch_related("chief_complaints", "diagnoses")
+            .order_by("-updated_at")
+        )
+        return Response(DraftVisitSerializer(visits, many=True, context={"request": request}).data)
+
+    @extend_schema(methods=["GET"], tags=["Visits"], summary="The patient's history, as shown in the case wizard",
+                   responses={200: VisitHistorySerializer})
+    @extend_schema(methods=["PUT"], tags=["Visits"],
+                   summary="Save the patient's history from the case wizard (also snapshots it on the visit)",
+                   request=VisitHistorySerializer, responses={200: VisitHistorySerializer, 409: None})
+    @action(detail=True, methods=["get", "put"])
+    def history(self, request: Request, pk: str | None = None) -> Response:
+        """Past conditions, surgeries, family history, medications and social history of the visit's
+        patient. PUT writes them to the patient record, so they carry into future visits."""
+        visit = self.get_object()
+        if request.method == "GET":
+            return Response(VisitHistorySerializer.read(visit.patient, visit.history_reviewed_at))
+        ensure_editable(visit)
+        serializer = VisitHistorySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.save_for(visit)
+        log_action(request, AuditLog.Action.UPDATE, instance=visit, patient=visit.patient,
+                   details={"fields": ["history", *sorted(key for key in serializer.validated_data
+                                                          if key != "unchanged")]})
+        return Response(data)
 
     @extend_schema(methods=["GET"], tags=["Visits"], summary="Get a visit's vitals",
                    responses={200: VitalsSerializer})

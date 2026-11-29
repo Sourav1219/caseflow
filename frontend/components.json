@@ -23,6 +23,7 @@
   "menuAccent": "subtle",
   "registries": {
     "@skiper-ui": "https://skiper-ui.com/registry/{name}.json",
-    "@watermelon": "https://registry.watermelon.sh/r/{name}.json"
+    "@watermelon": "https://registry.watermelon.sh/r/{name}.json",
+    "@react-bits": "https://reactbits.dev/r/{name}.json"
   }
 }

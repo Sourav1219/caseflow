@@ -96,11 +96,15 @@ JetBrains Mono (IDs, vitals, `font-mono`). All self-hosted with next/font in `sr
 - `components/app`: ChoiceChips (multi-select pills, e.g. symptoms), ActionButton (Save → Saving… → Saved
   morph for async actions), FloatingInput (label floats on focus; `inputClassName` for the input),
   ThemeToggle (Skiper half-moon icon; `reveal` = circular theme reveal, public navbar only), BackendStatus,
-  SiteFooter (public footer: scroll-gathered wordmark + Skiper credit), Logo, Providers, DashboardHome,
+  SiteFooter (public footer: scroll-gathered wordmark + Skiper credit), Logo, Providers, DashboardHome
+  (every role's dashboard; per-role figures, actions and cards in its ROLE_DASHBOARDS),
   SectionPlaceholder, PageTransition, StatusScreen (403/404), ProfileDetails.
 - `components/auth`: LoginForm, ChangePasswordForm + StrengthMeter, PasswordInput, FormAlert (shake),
   BrandPanel + our own heartbeat Lottie, AuthProvider (`useAuth()` → user, role, logout), SessionGuard /
   RoleGate (server), SessionRestore.
+- `components/dashboard`: TodayBanner (dark pine banner: greeting, three figures, two actions, SageSprig),
+  SageSprig (our own sage line drawing that draws itself, then sways), DashboardCard (titled card with a
+  placeholder; `follow` = MouseFollowCard).
 - `components/shell`: AppFrame (server) → AppShell (collapsible sidebar, sheet or portal tabs on mobile),
   TopBar, CommandMenu (Ctrl K), Notifications, UserMenu. Nav, titles and breadcrumbs: `src/config/nav.ts`.
 - `components/landing`: the public-page sections (navbar, hero + 3D heart, stats, how it works, bento,
@@ -118,7 +122,9 @@ JetBrains Mono (IDs, vitals, `font-mono`). All self-hosted with next/font in `sr
 - New components are added through the shadcn MCP / CLI (`pnpm dlx shadcn@latest add ...`); registries
   in `frontend/components.json`: `@skiper-ui` (animation pieces) and `@watermelon` (1,100+ components,
   animated micro-interactions, blocks; its `medesk-dashboard` block is the reference for the doctor and
-  reception dashboards). Prefer the plain (Radix) items over `-base` ones. Adapt anything copied: theme tokens only, `motion/react` (not
+  reception dashboards) and `@react-bits` (React Bits, ~220 animated components; use the `-TS-TW`
+  items, e.g. `@react-bits/Stepper-TS-TW`; MIT + Commons Clause: fine inside the app, never redistribute
+  the components on their own). Prefer the plain (Radix) items over `-base` ones. Adapt anything copied: theme tokens only, `motion/react` (not
   framer-motion), reduced-motion fallback, source + licence in a header comment.
 
 ## Auth (frontend)
@@ -128,9 +134,29 @@ Use full navigations (`window.location`) after login and logout so no cached pag
 `src/instrumentation.ts` strips client X-Forwarded-For; keep `/api/:path*` in the proxy matcher, or
 Next won't fill in the real address.
 
+## Patients
+Registering creates the portal user (username = patient ID, one-time `temp_password`); Django blocks
+every endpoint except me/change-password/logout while `must_change_password` is set. Photos are only
+served by /api/patients/{id}/photo/ (never /media/ URLs). Reception may record allergies at
+registration only, and never sees the other medical history. Shared screens:
+`components/patients` + `lib/patients` (role rules in `access.ts`, history cards in
+`history-config.ts`).
+
+## Case wizard (Phase 8)
+`/doctor/visits/[id]`, 8 steps (`WIZARD_STEPS` in `lib/visits/clinical.ts`): vitals, complaints, present
+illness (+ pain face, body map), past/family/social history, review of systems, examination, diagnosis and
+plan, review and complete. `components/visits`: AutosaveProvider (each step `schedule(key, save)`s only its
+own section; 1.5 s debounce, retries, Saving/Saved/Offline chip, Ctrl+S `flush()`), steps/, BodyMap,
+PainScale, DictationTextarea (Web Speech API, en-IN), Stepper/SummaryRail, DraftsList, StartCaseButton.
+Backend: `POST patients/{id}/visits/start/` (idempotent per patient, doctor and day), `GET visits/drafts/`,
+`GET/PUT visits/{id}/history/` (writes the patient's history, snapshots it on the visit), and `complete`
+requires vitals, a chief complaint and a diagnosis (400 + `missing`; `missing_for_completion` on every
+visit). Completed visits are read-only (409). The prescription builder joins step 7 in Phase 10.
+
 ## Motion rule
 Heavy animation only on public pages (landing, about, login). Inside the app: subtle, 150–300 ms,
-never blocking typing. Every animation respects prefers-reduced-motion.
+never blocking typing. One agreed exception: the dashboard banner's SageSprig draws itself once (~2 s)
+and then sways gently; it is decorative, large screens only, and still for reduced motion. Every animation respects prefers-reduced-motion.
 Recharts ignores prefers-reduced-motion: always pass `isAnimationActive={false}` to chart series.
 Components that render different markup for reduced motion must use `usePrefersReducedMotion()` from
 `@/lib/motion` (false until hydrated, so server and client markup match), and must keep any `useScroll`
@@ -161,5 +187,9 @@ Patient ID format: PCT-YYYY-NNNN (e.g. PCT-2026-0042), generated by the backend.
 - Phase 5: landing page + /about in (marketing), adapted to Sage and paper (no glass/aurora/teal, Newsreader headline; agreed with the user): floating pill navbar (shrinks on scroll, sheet menu), word-stagger hero with light-lines background and an original low-poly 3D heart (R3F, lazy after load, DPR ≤1.5, SVG fallback <768px/reduced motion), counting stats, GSAP-pinned how-it-works with a self-drawing path, expandable bento with CSS micro-animations, spotlight-border portal cards, tilting case-wizard mock, tech marquee, FAQ, CTA band, animated footer; Lighthouse on the production build: home 100/100 perf/a11y (mobile and desktop), about 100/100. Unfinished: team/college on /about are placeholders (src/content/about.ts); the stats and features describe the planned wizard, PDFs and portal (later phases must match: 12 wizard steps as in CASE_STEPS); no Lottie files (CSS loops instead); R3F logs a harmless THREE.Clock deprecation warning; VengeanceUI code was not copied (original implementations in its styles).
 - Phase 5 follow-up: sourcing rule applied (animations from Skiper UI only, icons/toggles from Skiper or Watermelon): navbar links use TextRoll (skiper58), theme toggle uses Skiper's half-moon + circular reveal (skiper26), Log in arrows use ArrowIcon (skiper99), portal cards use MouseFollowCard (skiper61), the footer wordmark uses ScrollRevealText (skiper31), the preview tilt credits skiper28; how-it-works rebuilt without pinning (user's request: the pinned version cut cards off on short laptop windows and felt stuck) as a vertical timeline whose line draws with scroll (skiper19 technique, motion useScroll) and activates each step when its card is fully on screen; removed our SpotlightCard, FooterWordmark and the bento layout animation (plain disclosure now). Unfinished: /ui still shows BlurFade (Magic UI) and Watermelon's ActionButton.
 - Phase 6: login (split brand panel with light lines, own heartbeat Lottie, rotating captions; zod form, shake, role redirect with safe ?next), change password with strength meter, proxy.ts + server role guards, AuthProvider/useAuth, app shell (collapsible sidebar with sliding pill, mobile sheet / portal tabs, top bar with breadcrumbs, Ctrl K, theme, bell, user menu, page transition), role dashboards with skeleton stat cards, /403 and not-found, logout; fixed the Phase 3 X-Forwarded-For spoofing (instrumentation.ts); light-lines beams now hidden for reduced motion. Lighthouse /login 100/100. Unfinished: section pages are placeholders; search and notifications are empty; Django doesn't itself block API use while must_change_password is true (only the frontend redirects); seed_demo has no patient login (see README); verify the client IP on Vercel/Render at deploy; no automated frontend tests in the repo.
+- Phase 7: portal user created with each patient (one-time temp password), reset-portal-password, check-duplicate, last-vitals and protected photo endpoints, allergies at registration, list filters/ordering (age, last visit), DOB checks, Django enforcement of must_change_password, seed reset removes portal logins; 118 tests. Frontend: TanStack Table list, sectioned registration form (zod, 512 px photo resize, live duplicate warning), success screen + printable welcome slip, profile with allergy banner and tabs, optimistic history dialogs, password reset, edit page; shared by reception/doctor, read-only for admin. Unfinished: Visits and Documents tabs are placeholders; no photo removal (only replace); history delete/edit of allergies is doctor-only; no frontend tests in the repo.
+- Demo logins (after Phase 7): seed_demo now also creates two patient portal logins (2nd and 3rd patient by ID; the 3rd must change password) and `seed_demo --logins` (DEBUG only) creates/resets all demo logins without touching data; 120 tests. Unfinished: nothing.
+- Dashboard redesign (after Phase 7): every role's dashboard is now a dark pine TodayBanner (greeting, date in clinic time, role tag, three figures, two actions, a self-drawing sage sprig on large screens) plus one main card and two small cards (mouse-follow dot), with per-role actions and links; React Bits registry added to components.json. Unfinished: figures show "–" and cards show placeholders until live data is wired (Phase 12); React Bits is connected but not yet allowed for animations by the sourcing rule.
+- Phase 8: case-taking wizard. Backend: start visit (idempotent: today's draft for the patient and doctor, else a new one), drafts list with steps done, step-4 history endpoint (writes past/family/social history and medications to the patient by id and snapshots them on the visit), completion check (vitals, chief complaint, diagnosis; 400 with `missing`, live `missing_for_completion`), Examination.general_findings and Visit.history_snapshot/history_reviewed_at (migration 0003); fixed SocialHistorySerializer validation for new rows; 136 tests. Frontend: /doctor/visits/[id] with animated vertical stepper, 8 steps sliding in, summary rail (allergies in coral, last visit), per-section autosave (debounce, retry, offline chip, Ctrl+S, warns on leave), Ctrl+arrows between steps, voice dictation (en-IN), vitals ranges + BMI (Asian cut-offs), reorderable complaints, OLDCARTS with an original pain face and body map (front/back, draggable markers), tri-state review of systems, general/systemic examination, diagnoses + follow-up quick chips + private notes, review with Edit links and Complete (confirm, success animation, back to profile); "Start case" on the profile and a Drafts page. Unfinished: prescriptions in step 7 (Phase 10); complaint progress for follow-ups isn't in the wizard yet; ICD-10 is free text; drafts can't be discarded from the UI; Ctrl+arrows don't work inside text boxes (they move by word there); no frontend tests in the repo.
 
 After finishing each phase, append one line to the Progress log: phase number, what was built, anything left unfinished. Keep CLAUDE.md and AGENTS.md identical.

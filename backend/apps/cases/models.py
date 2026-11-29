@@ -28,6 +28,21 @@ ROS_SYSTEMS: tuple[str, ...] = (
 )
 
 
+# General examination signs, recorded as present (True) / absent (False) / not examined (missing).
+GENERAL_SIGNS: tuple[str, ...] = ("pallor", "icterus", "cyanosis", "clubbing", "lymphadenopathy", "oedema")
+
+
+def validate_general_findings(data: object) -> None:
+    """Only known signs, each true/false/null."""
+    if not isinstance(data, dict):
+        raise ValidationError("Must be an object keyed by sign.")
+    unknown = set(data) - set(GENERAL_SIGNS)
+    if unknown:
+        raise ValidationError(f"Unknown signs: {', '.join(sorted(unknown))}.")
+    if any(value is not None and not isinstance(value, bool) for value in data.values()):
+        raise ValidationError("Each sign must be true, false or null.")
+
+
 def default_ros_data() -> dict[str, dict[str, object]]:
     """Empty review of systems: every system present with no findings."""
     return {key: {"positives": [], "negatives": [], "notes": ""} for key in ROS_SYSTEMS}
@@ -98,6 +113,10 @@ class Visit(TimeStampedModel):
     advice = models.TextField(blank=True)
     follow_up_date = models.DateField(null=True, blank=True)
     doctor_private_notes = models.TextField(blank=True, help_text="Never shown to the patient.")
+    history_snapshot = models.JSONField(
+        null=True, blank=True, help_text="The patient's past, family and social history as reviewed in this visit."
+    )
+    history_reviewed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         # Drafts that have not started yet (patient waiting) first, then newest consultations.
@@ -106,7 +125,8 @@ class Visit(TimeStampedModel):
 
     def has_clinical_data(self) -> bool:
         """True if anything beyond vitals was recorded (used to decide if an empty draft can be discarded)."""
-        if any([self.investigations_advised, self.advice, self.follow_up_date, self.doctor_private_notes]):
+        if any([self.investigations_advised, self.advice, self.follow_up_date, self.doctor_private_notes,
+                self.history_reviewed_at]):
             return True
         related = ("chief_complaints", "diagnoses", "complaint_progress", "documents")
         if any(getattr(self, name).exists() for name in related):
@@ -249,6 +269,7 @@ class Examination(TimeStampedModel):
 
     visit = models.OneToOneField(Visit, on_delete=models.CASCADE, related_name="examination")
     general_examination = models.TextField(blank=True)
+    general_findings = models.JSONField(default=dict, blank=True, help_text='{"pallor": false, "oedema": true}')
     systemic_examination = models.JSONField(default=dict, blank=True, help_text='{"cardiovascular": "S1 S2 heard"}')
     body_map = models.JSONField(
         default=list, blank=True, help_text='[{"view": "front", "x": 0.5, "y": 0.3, "label": "", "pain": 6}]'
@@ -258,11 +279,15 @@ class Examination(TimeStampedModel):
         ordering = ["-created_at"]
 
     def clean(self) -> None:
-        """Validate the body map points."""
+        """Validate the body map points and the general signs."""
         try:
             validate_body_map(self.body_map)
         except ValidationError as exc:
             raise ValidationError({"body_map": exc.messages}) from exc
+        try:
+            validate_general_findings(self.general_findings)
+        except ValidationError as exc:
+            raise ValidationError({"general_findings": exc.messages}) from exc
 
     def __str__(self) -> str:
         return f"Examination for {self.visit}"
