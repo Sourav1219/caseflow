@@ -35,3 +35,6 @@ next-env.d.ts
 
 # Claude local settings (keep .claude/commands/ tracked)
 .claude/settings.local.json
+
+# Supabase CLI working files
+supabase/.temp/
