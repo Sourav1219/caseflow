@@ -32,9 +32,23 @@ python3.13 -m venv .venv
 source .venv/bin/activate          # macOS / Linux
 # .venv\Scripts\Activate.ps1       # Windows PowerShell
 pip install -r requirements.txt
-cp .env.example .env               # Windows: Copy-Item .env.example .env
 ```
-Edit `backend/.env`: set `DJANGO_SECRET_KEY` and `DB_PASSWORD` (the password you chose above). Then:
+Create `backend/.env` (never commit it) with your own secret key and the database password you chose above:
+```
+DJANGO_SECRET_KEY=a-long-random-string
+DJANGO_DEBUG=True
+DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1
+DB_NAME=caseflow_db
+DB_USER=caseflow_user
+DB_PASSWORD=your-database-password
+DB_HOST=localhost
+DB_PORT=5432
+CORS_ALLOWED_ORIGINS=http://localhost:3000
+CSRF_TRUSTED_ORIGINS=http://localhost:3000
+FRONTEND_URL=http://localhost:3000
+TRUSTED_PROXY_COUNT=1
+```
+Then:
 ```bash
 python manage.py migrate
 python manage.py createsuperuser
@@ -44,7 +58,11 @@ python manage.py createsuperuser
 ```bash
 cd frontend
 pnpm install
-cp .env.local.example .env.local   # Windows: Copy-Item .env.local.example .env.local
+```
+Create `frontend/.env.local`:
+```
+BACKEND_URL=http://localhost:8000
+NEXT_PUBLIC_SITE_URL=http://localhost:3000
 ```
 
 ## Run
@@ -225,10 +243,9 @@ cd backend && python manage.py test apps
 ```
 
 ## Database diagram
-See [backend/docs/erd.md](backend/docs/erd.md) (Mermaid, renders on GitHub).
+The models and their relations are listed in the Django admin and in Swagger at `/api/docs/`.
 
-## Deployment and viva
-- Production: Django on Render (Docker, PostgreSQL) + Next.js on Vercel, step by step in
-  [`docs/DEPLOY.md`](docs/DEPLOY.md) (`render.yaml`, `backend/Dockerfile`, env vars, the temporary free disk).
+## Deployment
+- Production: Next.js on Vercel, Django on Render (Docker, `render.yaml`, `backend/Dockerfile`), PostgreSQL and
+  uploaded files on Supabase. Live at https://caseflow-health.vercel.app.
   `DJANGO_SETTINGS_MODULE=config.settings.prod python manage.py check --deploy` is clean.
-- Viva notes: architecture diagram, demo logins and a 10-minute demo script in [`docs/VIVA.md`](docs/VIVA.md).

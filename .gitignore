@@ -38,3 +38,12 @@ next-env.d.ts
 
 # Supabase CLI working files
 supabase/.temp/
+
+# Notes and env templates kept on this machine only (user's choice): every .md except the README
+# and the fonts' licence note, the .env templates and Claude Code's folder.
+*.md
+!/README.md
+!/frontend/src/app/fonts/README.md
+.env.example
+.env.local.example
+.claude/
