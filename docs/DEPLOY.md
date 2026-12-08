@@ -1,5 +1,39 @@
 # Deploying CaseFlow
 
+## The live deployment (December 2026)
+
+| Piece | Where | Address |
+|---|---|---|
+| Next.js frontend | Vercel project `caseflow`, functions in Mumbai (`bom1`), builds from GitHub `main` (root `frontend`) | https://caseflow-health.vercel.app |
+| Django API | Render web service `caseflow-api` (Docker, free, Singapore), auto-deploys from `main` | https://caseflow-api-c7yx.onrender.com |
+| PostgreSQL 17 | Supabase project `caseflow` (Mumbai, `ap-south-1`) through the session pooler | `aws-1-ap-south-1.pooler.supabase.com:5432` |
+| Uploads | Supabase Storage, private bucket `caseflow-media` (S3 protocol, `django-storages`) | served only through the API |
+
+Secrets (database password, Django secret key, storage keys) are in `~/.caseflow-deploy.env` on the
+developer's Mac (mode 600) and in the Render/Vercel dashboards, never in the repo.
+
+**Supabase specifics**
+
+- **Database URL:** Render uses the *session* pooler on port 5432
+  (`postgresql://postgres.<ref>:<password>@aws-1-ap-south-1.pooler.supabase.com:5432/postgres`). The direct
+  `db.<ref>.supabase.co` host is IPv6 only, which Render can't reach.
+- **Port 6543 from home networks:** some home and college networks block port 5432. From such a network use
+  the transaction pooler (port 6543) for `psql`; Django itself always runs on Render with 5432.
+- **The Data API is locked:** Supabase publishes the `public` schema through its REST API to anyone with
+  the project's public (anon) key. CaseFlow doesn't use that API, so `anon` and `authenticated` have no
+  rights on `public` (revoked, also as default privileges for tables that later migrations create) and
+  row-level security is on for every table. Django connects as the table owner and is unaffected.
+  Check: `curl https://<ref>.supabase.co/rest/v1/patients_patient -H "apikey: <anon key>"` must say
+  "permission denied".
+- **Storage sign-in:** `S3_ACCESS_KEY_ID` = project ref, `S3_SECRET_ACCESS_KEY` = anon key,
+  `S3_SESSION_TOKEN` = service_role key (Supabase's session-token mode). A key pair made under Storage →
+  S3 Connection works too (leave `S3_SESSION_TOKEN` empty).
+- **Free plan:** a project with no activity for 7 days is paused; resume it in the Supabase dashboard.
+  Unlike Render's free database, it isn't deleted after 30 days.
+
+The sections below are the general recipe (the blueprint in `render.yaml` now expects Supabase).
+
+
 Two services: the **Django API on Render** (Docker web service + Render PostgreSQL) and the
 **Next.js frontend on Vercel**. The browser only ever talks to Vercel; Next.js rewrites `/api/*` to
 Render on the server side, so the auth cookies stay first-party on the Vercel domain.
@@ -95,7 +129,7 @@ or SMS (today the front desk or the admin issues a one-time password). See `docs
 |---|---|
 | `BACKEND_URL` | `https://caseflow-api.onrender.com` (server-side only) |
 | `NEXT_PUBLIC_SITE_URL` | `https://<your-app>.vercel.app` (absolute Open Graph image URLs) |
-| `ENABLE_EXPERIMENTAL_COREPACK` | `1`: build with the exact pnpm in `package.json` (`packageManager`, pnpm 12). Vercel otherwise picks pnpm from the lockfile version (9.0 → pnpm 9 or 10), which may not read pnpm 12's lockfile |
+| `ENABLE_EXPERIMENTAL_COREPACK` | `1` (harmless, but not enough: with Root Directory `frontend` Vercel looks for `packageManager` at the repo root). Set the project's **Install Command** to `npx --yes pnpm@12.23.0 install --frozen-lockfile` and **Build Command** to `npx --yes pnpm@12.23.0 build`; Vercel's own pnpm can't read pnpm 12's lockfile ("expected a single document") |
 
 3. Deploy, then put the Vercel URL into `CSRF_TRUSTED_ORIGINS`, `CORS_ALLOWED_ORIGINS` and
    `FRONTEND_URL` on Render and redeploy the API.
