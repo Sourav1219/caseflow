@@ -8,13 +8,16 @@ import type { ReactNode } from "react";
 
 import { CLINIC_TIME_ZONE, addressAs, greetingFor } from "@/components/app/dashboard-home";
 import { useAuth } from "@/components/auth/auth-provider";
-import { TodayBanner } from "@/components/dashboard/today-banner";
+import { OliveArt } from "@/components/dashboard/banner-art";
+import { BANNER_ART_CLASS, TodayBanner } from "@/components/dashboard/today-banner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
 import { dayLabel, hhmm } from "@/lib/appointments/booking";
 import { clinicToday, formatDate } from "@/lib/patients/format";
+
+import { MouseFollowCard } from "@/components/fx/mouse-follow-card";
 
 import { DownloadPrescription } from "./download-prescription";
 import {
@@ -38,13 +41,13 @@ function countdown(to: Date, now: Date): string {
 
 function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className="flex flex-col rounded-lg border border-line bg-card p-5 shadow-highlight">
+    <MouseFollowCard as="section" className="flex flex-col p-5">
       <div className="mb-3 flex items-baseline justify-between gap-3">
         <h2 className="font-display text-xl text-ink-heading">{title}</h2>
         {action}
       </div>
       {children}
-    </section>
+    </MouseFollowCard>
   );
 }
 
@@ -91,6 +94,7 @@ export function PortalHome() {
         ]}
         action={{ label: "Book appointment", href: "/portal/book", icon: <CalendarPlusIcon /> }}
         secondary={{ label: "My visits", href: "/portal/visits", icon: <ClipboardListIcon /> }}
+        art={<OliveArt className={BANNER_ART_CLASS} />}
       />
 
       <div className="grid gap-5 lg:grid-cols-2">
@@ -99,7 +103,7 @@ export function PortalHome() {
           action={
             <Link
               href="/portal/appointments"
-              className="text-sm text-clay-text underline-offset-4 hover:underline"
+              className="text-sm text-ochre underline-offset-4 hover:underline"
             >
               All
             </Link>
@@ -138,7 +142,7 @@ export function PortalHome() {
         <Panel
           title="Last visit"
           action={
-            <Link href="/portal/visits" className="text-sm text-clay-text underline-offset-4 hover:underline">
+            <Link href="/portal/visits" className="text-sm text-ochre underline-offset-4 hover:underline">
               All visits
             </Link>
           }
@@ -146,29 +150,32 @@ export function PortalHome() {
           {visits.isPending ? (
             <Skeleton className="h-24" />
           ) : last ? (
-            <dl className="space-y-1.5 text-sm">
+            // The date and doctor sit above the list: a <dl> holds only terms and descriptions (audit Q02).
+            <div className="space-y-1.5 text-sm">
               <p className="font-medium text-ink-heading">
                 {formatDate(last.date)} · {last.doctor_name}
               </p>
-              {last.diagnoses.length ? (
-                <div className="flex gap-2">
-                  <dt className="text-ink-muted">Diagnosis</dt>
-                  <dd className="text-ink-body">{last.diagnoses.map((d) => d.description).join(", ")}</dd>
-                </div>
-              ) : null}
-              {last.advice ? (
-                <div className="flex gap-2">
-                  <dt className="shrink-0 text-ink-muted">Advice</dt>
-                  <dd className="line-clamp-2 text-ink-body">{last.advice}</dd>
-                </div>
-              ) : null}
-              {last.follow_up_date ? (
-                <div className="flex gap-2">
-                  <dt className="text-ink-muted">Follow-up</dt>
-                  <dd className="text-ink-body">{formatDate(last.follow_up_date)}</dd>
-                </div>
-              ) : null}
-            </dl>
+              <dl className="space-y-1.5">
+                {last.diagnoses.length ? (
+                  <div className="flex gap-2">
+                    <dt className="text-ink-muted">Diagnosis</dt>
+                    <dd className="text-ink-body">{last.diagnoses.map((d) => d.description).join(", ")}</dd>
+                  </div>
+                ) : null}
+                {last.advice ? (
+                  <div className="flex gap-2">
+                    <dt className="shrink-0 text-ink-muted">Advice</dt>
+                    <dd className="line-clamp-2 text-ink-body">{last.advice}</dd>
+                  </div>
+                ) : null}
+                {last.follow_up_date ? (
+                  <div className="flex gap-2">
+                    <dt className="text-ink-muted">Follow-up</dt>
+                    <dd className="text-ink-body">{formatDate(last.follow_up_date)}</dd>
+                  </div>
+                ) : null}
+              </dl>
+            </div>
           ) : (
             <p className="text-sm text-ink-muted">
               Your visits will appear here after your first consultation.

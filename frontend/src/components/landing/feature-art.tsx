@@ -34,7 +34,7 @@ function WizardArt() {
   return (
     <Stage className="flex-col items-stretch justify-center gap-4">
       <div className="flex items-center justify-between text-xs">
-        <span className="font-mono text-ink-muted">Step 3 of 12</span>
+        <span className="font-mono text-ink-muted">Step 3 of {CASE_STEPS.length}</span>
         <span className="font-medium text-ink-heading">Present illness</span>
       </div>
       <div className="h-1.5 overflow-hidden rounded-pill bg-line">

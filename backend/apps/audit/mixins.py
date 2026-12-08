@@ -11,7 +11,8 @@ from apps.core.utils import client_ip
 
 from .models import AuditLog
 
-SENSITIVE_WORDS = ("password", "token", "secret", "access", "refresh", "csrf")
+# "private": doctor_private_notes never appears in the log, not even as a field name (audit P-06).
+SENSITIVE_WORDS = ("password", "token", "secret", "access", "refresh", "csrf", "private")
 
 
 def is_sensitive(key: str) -> bool:

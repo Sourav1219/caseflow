@@ -24,8 +24,8 @@ const buttonVariants = cva(
         ghost: "text-ink-body hover:bg-subtle hover:text-ink-heading aria-expanded:bg-subtle",
         destructive:
           "bg-alert text-alert-foreground hover:bg-alert/75 focus-visible:ring-destructive/25",
-        /** Text link style (clay, the guide's link colour). */
-        link: "h-auto rounded-none px-0 text-clay-text underline-offset-4 hover:underline",
+        /** Text link style (ochre, the brand accent). */
+        link: "h-auto rounded-none px-0 text-ochre underline-offset-4 hover:underline",
         /** For buttons placed on dark `bg-inverse` sections. */
         inverse: "bg-on-inverse text-inverse hover:bg-on-inverse/90",
       },

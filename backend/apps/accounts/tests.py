@@ -158,6 +158,50 @@ class ChangePasswordTests(APITestBase):
         self.assertIn("new_password", weak.data["errors"])
 
 
+class OwnProfileTests(APITestBase):
+    def test_staff_edit_their_own_details_and_it_is_logged(self) -> None:
+        self.auth(self.doctor)
+        response = self.client.patch(ME, {
+            "first_name": "Asha", "phone": "+91 98765 43210", "username": "root", "role": "ADMIN",
+            "doctor_profile": {"specialization": "Diabetes", "registration_number": "HACK"},
+        }, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual(response.data["first_name"], "Asha")
+        self.assertEqual(response.data["username"], "doc1")  # not editable
+        self.assertEqual(response.data["role"], "DOCTOR")
+        self.assertEqual(response.data["doctor_profile"]["specialization"], "Diabetes")
+        self.assertEqual(response.data["doctor_profile"]["registration_number"], "REG-1")
+        entry = AuditLog.objects.get(user=self.doctor, action="UPDATE")
+        self.assertEqual(entry.details["event"], "profile_updated")
+        self.assertEqual(entry.details["fields"], ["first_name", "phone", "specialization"])
+
+    def test_nothing_changed_writes_no_audit_row(self) -> None:
+        self.auth(self.doctor)
+        response = self.client.patch(ME, {"email": self.doctor.email}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertFalse(AuditLog.objects.filter(action="UPDATE").exists())
+
+    def test_invalid_values_are_refused(self) -> None:
+        User.objects.filter(pk=self.doctor.pk).update(email="doc1@example.com")
+        self.auth(self.admin)
+        response = self.client.patch(ME, {
+            "first_name": "", "email": "DOC1@example.com", "phone": "12",
+            "doctor_profile": {"qualification": "MBBS"},
+        }, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        for field in ("first_name", "email", "phone", "doctor_profile"):
+            self.assertIn(field, response.data["errors"])
+
+    def test_patients_and_temporary_passwords_cannot_edit(self) -> None:
+        self.auth(self.patient_user)
+        response = self.client.patch(ME, {"first_name": "X"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        User.objects.filter(pk=self.doctor.pk).update(must_change_password=True)
+        self.auth(User.objects.get(pk=self.doctor.pk))
+        response = self.client.patch(ME, {"first_name": "X"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+
 class StaffTests(APITestBase):
     def test_admin_creates_doctor_with_temporary_password(self) -> None:
         self.auth(self.admin)
@@ -175,9 +219,32 @@ class StaffTests(APITestBase):
         log = AuditLog.objects.filter(action="CREATE", object_id=str(user.pk)).get()
         self.assertNotIn(temp, str(log.details))
 
+    def test_schedule_is_saved_replaced_and_validated(self) -> None:
+        self.auth(self.admin)
+        url = reverse("staff-detail", args=[self.doctor.pk])
+        week = [{"weekday": 0, "start_time": "09:00", "end_time": "13:00"},
+                {"weekday": 0, "start_time": "17:00", "end_time": "20:00"}]
+        response = self.client.patch(url, {"schedules": week}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.assertEqual(len(response.data["schedules"]), 2)
+        overlap = [{"weekday": 2, "start_time": "09:00", "end_time": "13:00"},
+                   {"weekday": 2, "start_time": "12:00", "end_time": "14:00"}]
+        response = self.client.patch(url, {"schedules": overlap}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("schedules.1.start_time", response.data["errors"])
+        backwards = [{"weekday": 1, "start_time": "13:00", "end_time": "09:00"}]
+        self.assertEqual(self.client.patch(url, {"schedules": backwards}, format="json").status_code, 400)
+        self.assertEqual(self.doctor.schedules.count(), 2)  # unchanged by the refused requests
+        self.assertEqual(self.client.patch(url, {"schedules": []}, format="json").status_code, 200)
+        self.assertEqual(self.doctor.schedules.count(), 0)
+        response = self.client.patch(reverse("staff-detail", args=[self.receptionist.pk]),
+                                     {"schedules": week}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
     def test_doctor_requires_profile_and_non_admin_forbidden(self) -> None:
         self.auth(self.admin)
-        response = self.client.post(reverse("staff-list"), {"username": "x", "role": "DOCTOR"}, format="json")
+        response = self.client.post(reverse("staff-list"), {"username": "x", "first_name": "Xavier", "role": "DOCTOR"},
+                                    format="json")
         self.assertIn("doctor_profile", response.data["errors"])
         self.auth(self.doctor)
         self.assertEqual(self.client.get(reverse("staff-list")).status_code, status.HTTP_403_FORBIDDEN)

@@ -14,6 +14,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { SessionExpiredDialog } from "@/components/auth/session-expired-dialog";
 import { PatientLoadError, usePatient } from "@/components/patients/use-patient";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,14 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { Kbd } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate } from "@/lib/patients/format";
-import { LAST_STEP, missingByStep, stepsDone, stepsFor, type WizardStep } from "@/lib/visits/clinical";
+import {
+  heldItems,
+  LAST_STEP,
+  missingByStep,
+  stepsDone,
+  stepsFor,
+  type WizardStep,
+} from "@/lib/visits/clinical";
 import { readRos, type VisitDetail } from "@/lib/visits/types";
 
 import { AutosaveChip, AutosaveProvider, useAutosave } from "./autosave";
@@ -44,8 +52,15 @@ export function VisitWizard({ id }: { id: number }) {
       <MotionConfig reducedMotion="user">
         <Wizard id={id} />
       </MotionConfig>
+      <ResumeAfterSignIn />
     </AutosaveProvider>
   );
+}
+
+/** If the session ends mid-case, sign in here and resend the saves that failed meanwhile. */
+function ResumeAfterSignIn() {
+  const { retry } = useAutosave();
+  return <SessionExpiredDialog onRestored={retry} />;
 }
 
 const clampStep = (steps: WizardStep[], value: string | null) =>
@@ -72,7 +87,7 @@ function LoadedWizard({ visit }: { visit: VisitDetail }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const { flush } = useAutosave();
+  const { flush, held } = useAutosave();
   const patient = usePatient(visit.patient);
   const lastVisit = useLastVisit(visit.patient, visit.id);
   const locked = visit.status === "COMPLETED";
@@ -84,7 +99,7 @@ function LoadedWizard({ visit }: { visit: VisitDetail }) {
 
   const profileHref = `/doctor/patients/${visit.patient}`;
   const done = stepsDone(visit, readRos(visit.review_of_systems));
-  const attention = missingByStep(visit.missing_for_completion ?? []);
+  const attention = missingByStep([...heldItems(held), ...(visit.missing_for_completion ?? [])]);
 
   const goTo = useCallback(
     (next: number | undefined) => {
@@ -126,13 +141,13 @@ function LoadedWizard({ visit }: { visit: VisitDetail }) {
     <div ref={top} className="mx-auto max-w-7xl scroll-mt-24">
       <header className="mb-5 flex flex-wrap items-end gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-medium tracking-[0.14em] text-clay-text uppercase">
+          <p className="text-xs font-medium tracking-[0.14em] text-ochre uppercase">
             {visit.visit_type === "FOLLOW_UP" ? "Follow-up visit" : "New visit"}
             {started ? ` · started ${started}` : ""}
           </p>
-          <h1 className="mt-1 font-display text-3xl text-ink-heading sm:text-4xl">
+          <h2 className="mt-1 font-display text-3xl text-ink-heading sm:text-4xl">
             {visit.patient_detail.full_name}
-          </h1>
+          </h2>
         </div>
         <div className="ml-auto flex items-center gap-2">
           {locked ? (

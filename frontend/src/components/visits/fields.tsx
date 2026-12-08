@@ -43,7 +43,8 @@ export function MeasureField({
   unit,
   value,
   onChange,
-  flag,
+  flag: clinicalFlag,
+  error,
   step,
   min,
   max,
@@ -55,12 +56,15 @@ export function MeasureField({
   value: string;
   onChange: (value: string) => void;
   flag?: Flag;
+  /** A value that can't be saved (outside VITAL_LIMITS); shown instead of the clinical flag. */
+  error?: string;
   step?: string;
   min?: number;
   max?: number;
   className?: string;
 }) {
   const hintId = `${id}-hint`;
+  const flag: Flag | undefined = error ? { tone: "alert", hint: error } : clinicalFlag;
   return (
     <div className={cn("space-y-1.5", className)}>
       <Label htmlFor={id} className="block text-ink-body">
@@ -89,6 +93,7 @@ export function MeasureField({
       {flag ? (
         <p
           id={hintId}
+          role={error ? "alert" : undefined}
           className={cn(
             "text-xs",
             flag.tone === "warn" ? "text-status-waiting-text" : "text-status-urgent-text",

@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from apps.appointments.models import Appointment
 from apps.core.models import TimeStampedModel
+from apps.core.validators import LIST_LIMITS, SHORT_NOTE_MAX, TEXT_MAX
 from apps.patients.models import Patient
 
 # Review of systems keys, in the order they are shown.
@@ -30,6 +31,9 @@ ROS_SYSTEMS: tuple[str, ...] = (
 
 # General examination signs, recorded as present (True) / absent (False) / not examined (missing).
 GENERAL_SIGNS: tuple[str, ...] = ("pallor", "icterus", "cyanosis", "clubbing", "lymphadenopathy", "oedema")
+# Systemic examination boxes (SYSTEMIC_EXAMS in frontend lib/visits/clinical.ts).
+SYSTEMIC_EXAMS: tuple[str, ...] = ("cardiovascular", "respiratory", "abdomen", "cns", "musculoskeletal", "other")
+SYMPTOM_MAX = 100  # one review-of-systems symptom
 
 
 def validate_general_findings(data: object) -> None:
@@ -63,20 +67,53 @@ def validate_ros_data(data: object) -> None:
             or not isinstance(entry.get("notes", ""), str)
         ):
             raise ValidationError(f"'{key}' needs positives (list), negatives (list), notes (text).")
+        symptoms = [*entry.get("positives", []), *entry.get("negatives", [])]
+        if any(not isinstance(item, str) or not item.strip() or len(item) > SYMPTOM_MAX for item in symptoms):
+            raise ValidationError(f"'{key}': each symptom is a word or phrase of up to {SYMPTOM_MAX} characters.")
+        if len(symptoms) > LIST_LIMITS["ros_symptoms"]:
+            raise ValidationError(f"'{key}': at most {LIST_LIMITS['ros_symptoms']} symptoms.")
+        if len(entry.get("notes", "")) > SHORT_NOTE_MAX:
+            raise ValidationError(f"'{key}': keep the notes under {SHORT_NOTE_MAX} characters.")
+
+
+def validate_systemic_examination(data: object) -> None:
+    """Only the known systems, each with text."""
+    if not isinstance(data, dict):
+        raise ValidationError("Must be an object keyed by system.")
+    unknown = set(data) - set(SYSTEMIC_EXAMS)
+    if unknown:
+        raise ValidationError(f"Unknown systems: {', '.join(sorted(unknown))}.")
+    if any(not isinstance(value, str) for value in data.values()):
+        raise ValidationError("Each system's findings must be text.")
+    if any(len(value) > TEXT_MAX for value in data.values()):
+        raise ValidationError(f"Keep each system's findings under {TEXT_MAX} characters.")
 
 
 def validate_body_map(points: object) -> None:
     """Each body map point needs view front|back and numeric x, y."""
     if not isinstance(points, list):
         raise ValidationError("Must be a list of points.")
+    if len(points) > LIST_LIMITS["body_map"]:
+        raise ValidationError(f"Add at most {LIST_LIMITS['body_map']} markers.")
     for point in points:
         if (
             not isinstance(point, dict)
             or point.get("view") not in ("front", "back")
             or not isinstance(point.get("x"), (int, float))
             or not isinstance(point.get("y"), (int, float))
+            or isinstance(point.get("x"), bool)
+            or isinstance(point.get("y"), bool)
         ):
             raise ValidationError("Each point needs view (front/back), x and y.")
+        if not (0 <= point["x"] <= 1 and 0 <= point["y"] <= 1):
+            raise ValidationError("Each point must be on the body outline (x and y from 0 to 1).")
+        label, pain = point.get("label", ""), point.get("pain")
+        if not isinstance(label, str) or len(label) > SYMPTOM_MAX:
+            raise ValidationError(f"A marker's label is text of up to {SYMPTOM_MAX} characters.")
+        if pain is not None and (isinstance(pain, bool) or not isinstance(pain, int) or not 0 <= pain <= 10):
+            raise ValidationError("A marker's pain score is a whole number from 0 to 10.")
+        if not isinstance(point.get("id", ""), str) or len(point.get("id", "")) > 64:
+            raise ValidationError("A marker's id must be short text.")
 
 
 class Visit(TimeStampedModel):
@@ -113,14 +150,17 @@ class Visit(TimeStampedModel):
         null=True, blank=True, help_text="When the doctor actually started the consultation (not check-in)."
     )
     completed_at = models.DateTimeField(null=True, blank=True)
-    investigations_advised = models.TextField(blank=True)
-    advice = models.TextField(blank=True)
+    investigations_advised = models.TextField(blank=True, max_length=TEXT_MAX)
+    advice = models.TextField(blank=True, max_length=TEXT_MAX)
     follow_up_date = models.DateField(null=True, blank=True)
-    doctor_private_notes = models.TextField(blank=True, help_text="Never shown to the patient.")
+    doctor_private_notes = models.TextField(blank=True, max_length=TEXT_MAX, help_text="Never shown to the patient.")
     history_snapshot = models.JSONField(
         null=True, blank=True, help_text="The patient's past, family and social history as reviewed in this visit."
     )
     history_reviewed_at = models.DateTimeField(null=True, blank=True)
+    # Follow-ups: when the doctor first recorded how the earlier complaints are now (the rows carried
+    # over at the start don't count until then).
+    progress_reviewed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         # Drafts that have not started yet (patient waiting) first, then newest consultations.
@@ -186,6 +226,8 @@ class Vitals(TimeStampedModel):
             return None
         height_m = Decimal(str(height_cm)) / 100
         bmi = Decimal(str(weight_kg)) / (height_m * height_m)
+        if bmi >= 1000:  # can't be stored (999.9 at most) and can't be real: the serializer refuses it first
+            return None
         return bmi.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
 
     def save(self, *args: object, **kwargs: object) -> None:
@@ -228,16 +270,16 @@ class PresentIllness(TimeStampedModel):
     location = models.CharField(max_length=150, blank=True)
     duration_text = models.CharField(max_length=150, blank=True)
     character = models.CharField(max_length=150, blank=True)
-    aggravating_factors = models.TextField(blank=True)
-    relieving_factors = models.TextField(blank=True)
+    aggravating_factors = models.TextField(blank=True, max_length=TEXT_MAX)
+    relieving_factors = models.TextField(blank=True, max_length=TEXT_MAX)
     radiation = models.CharField(max_length=150, blank=True)
     timing = models.CharField(max_length=150, blank=True)
     severity = models.PositiveSmallIntegerField(
         null=True, blank=True, validators=[MinValueValidator(0), MaxValueValidator(10)], help_text="0-10"
     )
-    associated_symptoms = models.TextField(blank=True)
-    treatments_tried = models.TextField(blank=True)
-    narrative = models.TextField(blank=True)
+    associated_symptoms = models.TextField(blank=True, max_length=TEXT_MAX)
+    treatments_tried = models.TextField(blank=True, max_length=TEXT_MAX)
+    narrative = models.TextField(blank=True, max_length=TEXT_MAX)
 
     class Meta:
         verbose_name_plural = "present illness"
@@ -272,7 +314,7 @@ class Examination(TimeStampedModel):
     """General + systemic examination and a body map of marked points."""
 
     visit = models.OneToOneField(Visit, on_delete=models.CASCADE, related_name="examination")
-    general_examination = models.TextField(blank=True)
+    general_examination = models.TextField(blank=True, max_length=TEXT_MAX)
     general_findings = models.JSONField(default=dict, blank=True, help_text='{"pallor": false, "oedema": true}')
     systemic_examination = models.JSONField(default=dict, blank=True, help_text='{"cardiovascular": "S1 S2 heard"}')
     body_map = models.JSONField(
@@ -329,7 +371,7 @@ class ComplaintProgress(TimeStampedModel):
     visit = models.ForeignKey(Visit, on_delete=models.CASCADE, related_name="complaint_progress")
     complaint_text = models.CharField(max_length=200)
     status = models.CharField(max_length=10, choices=Status.choices)
-    note = models.TextField(blank=True)
+    note = models.TextField(blank=True, max_length=TEXT_MAX)
 
     class Meta:
         verbose_name_plural = "complaint progress"

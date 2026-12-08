@@ -87,3 +87,17 @@ export function useMoveAppointment() {
     onError: (error) => toast.error(error.fieldError("to") ?? error.detail),
   });
 }
+
+/** Move a booking to another free slot of the same doctor (the server keeps it one slot long). */
+export function useReschedule() {
+  const refresh = useRefreshBookings();
+  return useMutation<Appointment, ApiError, { id: number; date: string; start_time: string }>({
+    mutationFn: ({ id, ...body }) => api.patch<Appointment>(`/api/appointments/${id}/`, body),
+    onSuccess: (appointment) => {
+      void refresh();
+      toast.success(`${appointment.patient_name}: moved to ${appointment.start_time?.slice(0, 5)}.`);
+    },
+    onError: (error) =>
+      toast.error(error.fieldError("start_time") ?? error.fieldError("date") ?? error.detail),
+  });
+}

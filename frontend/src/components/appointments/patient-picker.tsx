@@ -91,7 +91,7 @@ export function PatientPicker({
       {access.canRegister ? (
         <Link
           href={access.newPatient}
-          className="inline-flex items-center gap-1.5 text-sm text-clay-text underline-offset-4 hover:underline"
+          className="inline-flex items-center gap-1.5 text-sm text-ochre underline-offset-4 hover:underline"
         >
           <UserPlusIcon aria-hidden className="size-4" /> Register a new patient
         </Link>

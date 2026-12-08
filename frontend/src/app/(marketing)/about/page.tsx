@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { BackendStatus } from "@/components/app/backend-status";
 import { LightLines } from "@/components/fx/light-lines";
+import { MouseFollowCard } from "@/components/fx/mouse-follow-card";
 import { WordStagger } from "@/components/fx/word-stagger";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -81,14 +82,14 @@ export default function AboutPage() {
         <SectionHeading id="team" eyebrow="Team" title="The people behind it" />
         <ul className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {TEAM.map((member) => (
-            <li key={member.name} className="rounded-lg border border-line bg-card p-6 shadow-highlight">
+            <MouseFollowCard as="li" key={member.name} className="p-6">
               <Avatar size="lg">
                 <AvatarFallback>{initials(member.name)}</AvatarFallback>
               </Avatar>
               <h3 className="mt-5 font-display text-2xl">{member.name}</h3>
               <p className="text-sm font-medium text-ink-heading">{member.role}</p>
               <p className="mt-2 text-sm text-ink-muted">{member.focus}</p>
-            </li>
+            </MouseFollowCard>
           ))}
         </ul>
         <div className="mt-6 flex flex-wrap items-center gap-4 rounded-lg border border-line bg-card p-6 shadow-highlight">

@@ -5,7 +5,12 @@ from typing import Any
 from django.conf import settings
 from django.core.files.uploadedfile import UploadedFile
 from django.urls import reverse
+from PIL import Image
 from rest_framework import serializers
+
+from apps.cases.care import scope_patients, scope_visits
+from apps.cases.models import Visit
+from apps.patients.models import Patient
 
 from .models import PatientDocument
 
@@ -35,6 +40,27 @@ def validate_upload(file: UploadedFile) -> None:
         matches = matches and head[8:12] == b"WEBP"
     if not matches:
         raise serializers.ValidationError("File content does not match its extension.")
+    if ext != ".pdf":
+        check_image_pixels(file)
+
+
+MAX_IMAGE_SIDE = 10_000  # pixels: a scanned A4 page at 600 dpi is about 7,000
+MAX_IMAGE_PIXELS = 40_000_000
+
+
+def check_image_pixels(file: UploadedFile) -> None:
+    """A small file can still unpack into a huge picture (a "decompression bomb") that would use up the
+    server's memory when a thumbnail is made. Pillow reads only the header here."""
+    try:
+        with Image.open(file) as image:
+            width, height = image.size
+    except (OSError, Image.DecompressionBombError) as error:
+        raise serializers.ValidationError("This image can't be read.") from error
+    finally:
+        file.seek(0)
+    if max(width, height) > MAX_IMAGE_SIDE or width * height > MAX_IMAGE_PIXELS:
+        raise serializers.ValidationError(
+            f"The image is too large ({width} x {height} pixels). Use at most {MAX_IMAGE_SIDE:,} pixels a side.")
 
 
 class PatientDocumentSerializer(serializers.ModelSerializer[PatientDocument]):
@@ -76,4 +102,12 @@ class PatientDocumentSerializer(serializers.ModelSerializer[PatientDocument]):
             raise serializers.ValidationError({"visit": "Visit belongs to another patient."})
         if self.instance is not None and "patient" in attrs and attrs["patient"] != self.instance.patient:
             raise serializers.ValidationError({"patient": "Can't move a document to another patient."})
+        request = self.context.get("request")
+        if request is not None and "patient" in attrs:
+            # Only active patients, and for a doctor only their own (care.py): the same records they can open.
+            if not scope_patients(Patient.objects.active(), request).filter(pk=patient.pk).exists():
+                raise serializers.ValidationError({"patient": "Choose one of your patients."})
+        if request is not None and visit is not None:
+            if not scope_visits(Visit.objects.filter(pk=visit.pk), request).exists():
+                raise serializers.ValidationError({"visit": "Choose one of this patient's visits."})
         return attrs

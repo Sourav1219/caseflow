@@ -4,7 +4,9 @@
  * - credentials "include": the httpOnly access/refresh cookies travel with every request.
  * - Unsafe methods send X-CSRFToken (value of the csrftoken cookie; fetched from /api/auth/csrf/ if missing).
  * - Errors become `ApiError { status, detail, errors }` (the backend's uniform error shape).
- * - A 401 triggers ONE refresh (/api/auth/refresh/) and a retry; if that fails the user goes to /login.
+ * - A 401 triggers ONE refresh (/api/auth/refresh/) and a retry; if that fails the user goes to /login,
+ *   unless a screen with unsaved work has registered `onSessionExpired` (it asks for the password in
+ *   place instead, so nothing typed is lost).
  */
 
 export type FieldErrors = Record<string, string[]>;
@@ -130,6 +132,28 @@ export function refreshSession(): Promise<boolean> {
   return refreshing;
 }
 
+type ExpiredHandler = () => void;
+const expiredHandlers: ExpiredHandler[] = [];
+
+/**
+ * While registered, an ended session (refresh failed) calls `handler` instead of leaving for /login,
+ * and the request fails with a 401 ApiError. The case wizard uses it to sign in again in place, so its
+ * queued saves survive. Returns the unregister function. The latest registration wins.
+ */
+export function onSessionExpired(handler: ExpiredHandler): () => void {
+  expiredHandlers.push(handler);
+  return () => {
+    const index = expiredHandlers.lastIndexOf(handler);
+    if (index >= 0) expiredHandlers.splice(index, 1);
+  };
+}
+
+function sessionEnded(): void {
+  const handler = expiredHandlers.at(-1);
+  if (handler) handler();
+  else redirectToLogin();
+}
+
 function redirectToLogin(): void {
   if (typeof window === "undefined") return;
   const { pathname, search } = window.location;
@@ -173,7 +197,7 @@ export async function apiFetch<T>(method: Method, path: string, options: ApiRequ
       res = await send(method, path, options);
     }
     if (res.status === 401) {
-      redirectToLogin();
+      sessionEnded();
       throw new ApiError(401, "Your session has expired. Please log in again.");
     }
   }
@@ -227,7 +251,7 @@ export async function apiUpload<T>(
   if (result.status === 401) {
     if (await refreshSession()) result = await attempt();
     if (result.status === 401) {
-      redirectToLogin();
+      sessionEnded();
       throw new ApiError(401, "Your session has expired. Please log in again.");
     }
   }

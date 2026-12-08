@@ -28,17 +28,18 @@ class PatientAccessTests(APITestBase):
         self.assertRegex(response.data["patient_id"], r"^PCT-\d{4}-\d{4}$")
         self.assertEqual(response.data["created_by"], self.receptionist.pk)
 
-    def test_admin_reads_but_cannot_create_or_edit(self) -> None:
+    def test_admin_creates_and_edits_demographics(self) -> None:
         self.auth(self.admin)
         self.assertEqual(self.client.get(reverse("patient-list")).status_code, status.HTTP_200_OK)
-        self.assertEqual(self.client.post(reverse("patient-list"), NEW_PATIENT).status_code, 403)
+        self.assertEqual(self.client.post(reverse("patient-list"), NEW_PATIENT).status_code, 201)
         url = reverse("patient-detail", args=[self.patient.pk])
-        self.assertEqual(self.client.patch(url, {"city": "Goa"}).status_code, 403)
+        self.assertEqual(self.client.patch(url, {"city": "Goa"}).status_code, 200)
 
-    def test_no_delete(self) -> None:
-        self.auth(self.doctor)
+    def test_only_admin_deletes(self) -> None:
         url = reverse("patient-detail", args=[self.patient.pk])
-        self.assertEqual(self.client.delete(url).status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        for user in (self.doctor, self.receptionist):
+            self.auth(user)
+            self.assertEqual(self.client.delete(url).status_code, status.HTTP_403_FORBIDDEN)
 
     def test_search_filter_and_pagination(self) -> None:
         self.auth(self.receptionist)

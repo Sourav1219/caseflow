@@ -19,7 +19,6 @@ import { activeItem, pageTitle, subPageTitle } from "@/config/nav";
 import { ROLE_HOME, ROLE_LABEL } from "@/lib/auth/roles";
 
 import { CommandMenu } from "./command-menu";
-import { Notifications } from "./notifications";
 import { UserMenu } from "./user-menu";
 
 export function TopBar({ menuButton }: { menuButton?: ReactNode }) {
@@ -69,7 +68,7 @@ export function TopBar({ menuButton }: { menuButton?: ReactNode }) {
       </div>
       <CommandMenu />
       <ThemeToggle />
-      <Notifications />
+      {/* No notifications bell until there's something to notify about (audit L07; notifications.tsx). */}
       <UserMenu />
     </header>
   );

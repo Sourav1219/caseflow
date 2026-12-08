@@ -1,6 +1,6 @@
 "use client";
 
-/** Notifications bell (placeholder until there is something to notify about). */
+/** Notifications bell: not shown (top-bar.tsx) until there is something real to notify about. */
 import { BellIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";

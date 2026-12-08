@@ -58,7 +58,10 @@ function random(seed: number): () => number {
 
 function subscribeToTheme(onChange: () => void): () => void {
   const observer = new MutationObserver(onChange);
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["class", "style"],
+  });
   return () => observer.disconnect();
 }
 
@@ -66,7 +69,11 @@ function subscribeToTheme(onChange: () => void): () => void {
 function useCssVar(name: string): string {
   return useSyncExternalStore(
     subscribeToTheme,
-    () => getComputedStyle(document.documentElement).getPropertyValue(name).trim(),
+    () =>
+      // The public pages scope the ochre accent to `.landing-accent`, so read from there when it exists.
+      getComputedStyle(document.querySelector(".landing-accent") ?? document.documentElement)
+        .getPropertyValue(name)
+        .trim(),
     () => "",
   );
 }

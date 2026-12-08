@@ -9,7 +9,10 @@ import { SessionGuard } from "@/components/auth/session-guard";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
-export const metadata: Metadata = { title: "Change password" };
+export const metadata: Metadata = { title: "Change password", robots: { index: false, follow: false } };
+
+// Reads the session before rendering (see the (app) layout); allowed to block on the server.
+export const instant = false;
 
 export default function ChangePasswordPage() {
   return (

@@ -88,7 +88,9 @@ class StartFollowUpTests(FollowUpBase):
     def test_needs_a_completed_visit_and_a_doctor(self) -> None:
         self.auth(self.doctor)
         stranger = make_patient(phone="9876500077")
-        self.assertEqual(self.follow_up(stranger.pk).status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(self.follow_up(stranger.pk).status_code, status.HTTP_404_NOT_FOUND)  # not theirs
+        self.book(patient=stranger, start=datetime.time(11, 0))
+        self.assertEqual(self.follow_up(stranger.pk).status_code, status.HTTP_400_BAD_REQUEST)  # no visit yet
         for user in (self.receptionist, self.admin, self.patient_user):
             self.auth(user)
             self.assertEqual(self.follow_up().status_code, status.HTTP_403_FORBIDDEN)
@@ -97,8 +99,9 @@ class StartFollowUpTests(FollowUpBase):
         self.auth(self.doctor)
         visit_id = self.follow_up().data["id"]
         detail = reverse("visit-detail", args=[visit_id])
+        # The carried-over rows don't count until the doctor answers them.
         self.assertEqual([item["section"] for item in self.client.get(detail).data["missing_for_completion"]],
-                         ["vitals", "diagnoses"])
+                         ["vitals", "complaint_progress", "diagnoses"])
         self.client.patch(detail, {
             "vitals": {"pulse": 80},
             "complaint_progress": [{"complaint_text": "Fever", "status": "RESOLVED"},
@@ -130,9 +133,7 @@ class TimelineTests(FollowUpBase):
         self.assertEqual(response.data[1]["complaints"], ["Fever", "Cough"])
         self.assertEqual(response.data[1]["vitals"]["bp_systolic"], 150)
         self.assertNotIn("doctor_private_notes", response.data[0])
-        self.auth(self.admin)
-        self.assertEqual(self.client.get(url).status_code, status.HTTP_200_OK)
-        for user in (self.receptionist, self.patient_user):
+        for user in (self.admin, self.receptionist, self.patient_user):
             self.auth(user)
             self.assertEqual(self.client.get(url).status_code, status.HTTP_403_FORBIDDEN)
 

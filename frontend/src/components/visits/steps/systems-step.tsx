@@ -8,6 +8,7 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SHORT_NOTE_MAX } from "@/lib/validation";
 import { ROS_SYSTEMS } from "@/lib/visits/clinical";
 import { readRos, type RosData, type RosEntry, type VisitDetail } from "@/lib/visits/types";
 
@@ -101,6 +102,7 @@ export function SystemsStep({ visit }: { visit: VisitDetail }) {
               </div>
               <Input
                 aria-label={`${system.label} notes`}
+                maxLength={SHORT_NOTE_MAX}
                 placeholder="Notes"
                 value={entry.notes}
                 onChange={(event) => setSystem(system.key, { ...entry, notes: event.target.value })}

@@ -14,10 +14,12 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.serializers import BaseSerializer
 
+from apps.accounts.views import ErrorSerializer
 from apps.audit.mixins import AuditedViewSetMixin, log_action
 from apps.audit.models import AuditLog
 from apps.cases import compare as visit_compare
 from apps.cases import services as visit_services
+from apps.cases.care import is_doctor, scope_patients, scope_visits
 from apps.cases.models import Visit, Vitals
 from apps.cases.serializers import (
     VisitDetailSerializer,
@@ -27,16 +29,22 @@ from apps.cases.serializers import (
 )
 from apps.core.permissions import (
     ADMIN,
+    CARE_TEAM,
     CLINICAL_ROLES,
     DOCTOR,
     PATIENT,
     RECEPTIONIST,
     STAFF_ROLES,
     IsOwnPatientRecord,
+    is_admin,
     role_access,
+    user_role,
 )
 from apps.core.schema import crud_schema
 
+from . import records
+
+from .duplicates import LIMIT as DUPLICATE_LIMIT
 from .duplicates import find_duplicates
 from .filters import PatientFilter, PatientOrdering
 from .models import (
@@ -69,21 +77,28 @@ from .serializers import (
 PATIENT_PK = OpenApiParameter("patient_pk", int, OpenApiParameter.PATH, description="Patient database id")
 
 
+def visible_vitals(request: Request) -> QuerySet[Vitals]:
+    """Vitals the user may read: for a doctor, their own visits' or completed ones (never a colleague's
+    draft, audit P-05); reception records vitals for every doctor, so it reads them all."""
+    return scope_visits(Vitals.objects.all(), request, "visit__")
+
+
 @crud_schema("Patients", "patient", "patients", create=extend_schema(
     tags=["Patients"], summary="Register a patient (also creates the portal login)",
     responses={201: PatientCreatedSerializer},
 ))
 class PatientViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Patient]):
-    """Staff read; receptionists and doctors create/update. No delete (records are kept)."""
+    """Every staff role reads and edits demographics (the admin without medical fields). Only the admin
+    archives, restores and deletes; doctors and receptionists never see archived patients."""
 
     queryset = Patient.objects.select_related("created_by", "user").prefetch_related("allergies")
-    permission_classes = [role_access(read=STAFF_ROLES, write=(DOCTOR, RECEPTIONIST))]
+    permission_classes = [role_access(read=STAFF_ROLES, write=STAFF_ROLES)]
     filterset_class = PatientFilter
     filter_backends = [DjangoFilterBackend, SearchFilter, PatientOrdering]
     search_fields = ["patient_id", "first_name", "last_name", "phone"]
     ordering_fields = ["created_at", "first_name", "last_name", "patient_id", "date_of_birth", "last_visit"]
     ordering = ["-created_at"]
-    http_method_names = ["get", "post", "put", "patch", "head", "options"]
+    http_method_names = ["get", "post", "put", "patch", "delete", "head", "options"]
     audit_view = True
 
     def get_serializer_class(self) -> type[BaseSerializer[Patient]]:
@@ -94,16 +109,24 @@ class PatientViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Patient]):
             return [role_access(read=(), write=(RECEPTIONIST, ADMIN))()]
         if self.action in ("start_visit", "follow_up"):
             return [role_access(read=(), write=(DOCTOR,))()]
-        if self.action == "visit_list":  # clinical notes: never receptionists
+        if self.action in ("destroy", "archive", "restore"):
+            return [role_access(read=(), write=(ADMIN,))()]
+        if self.action == "visit_list":  # clinical notes: doctors only
             return [role_access(read=CLINICAL_ROLES, write=())()]
-        if self.action == "vitals_history":  # vitals only, so every staff role
-            return [role_access(read=STAFF_ROLES, write=())()]
+        if self.action in ("vitals_history", "last_vitals"):  # receptionists record vitals; never the admin
+            return [role_access(read=CARE_TEAM, write=())()]
         if self.action == "photo":  # staff, or the patient the photo belongs to
             return [role_access(read=(*STAFF_ROLES, PATIENT), write=())(), IsOwnPatientRecord()]
         return super().get_permissions()
 
     def get_queryset(self) -> QuerySet[Patient]:
         queryset = super().get_queryset()
+        if not is_admin(self.request):
+            queryset = queryset.active()  # type: ignore[attr-defined]
+            queryset = scope_patients(queryset, self.request)  # a doctor: their own patients (care.py)
+        elif self.action == "list":  # the admin lists active records, or ?archived=true
+            archived = self.request.query_params.get("archived") == "true"
+            queryset = queryset.filter(archived_at__isnull=not archived)
         if self.action != "list":
             return queryset
         # Last consultation that actually started (a draft made at check-in doesn't count).
@@ -124,6 +147,38 @@ class PatientViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Patient]):
         response["Cache-Control"] = "no-store"  # carries the temporary password
         return response
 
+    @extend_schema(tags=["Patients"], summary="Delete a patient permanently (admin)",
+                   responses={204: None, 409: ErrorSerializer})
+    def destroy(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """Only for records without medical data (no visits, no documents), e.g. a duplicate
+        registration; their bookings and portal login go too. Otherwise 409: archive instead."""
+        patient = self.get_object()
+        log_action(request, AuditLog.Action.DELETE, instance=patient, details=records.delete_patient(patient))
+        return Response(status=204)
+
+    @extend_schema(tags=["Patients"], summary="Archive a patient (admin)", request=None,
+                   responses={200: PatientSerializer, 409: ErrorSerializer})
+    @action(detail=True, methods=["post"])
+    def archive(self, request: Request, pk: str | None = None) -> Response:
+        """Hides the record from doctors and reception, switches off the portal login and cancels
+        upcoming bookings. Nothing is deleted; restore brings it back."""
+        patient = self.get_object()
+        cancelled = records.archive_patient(patient, request.user)
+        log_action(request, AuditLog.Action.UPDATE, instance=patient, patient=patient,
+                   details={"event": "archived", "appointments_cancelled": cancelled})
+        return Response(PatientSerializer(patient, context=self.get_serializer_context()).data)
+
+    @extend_schema(tags=["Patients"], summary="Restore an archived patient (admin)", request=None,
+                   responses={200: PatientSerializer, 409: ErrorSerializer})
+    @action(detail=True, methods=["post"])
+    def restore(self, request: Request, pk: str | None = None) -> Response:
+        """The record is visible again and the portal login works (cancelled bookings stay cancelled)."""
+        patient = self.get_object()
+        records.restore_patient(patient)
+        log_action(request, AuditLog.Action.UPDATE, instance=patient, patient=patient,
+                   details={"event": "restored"})
+        return Response(PatientSerializer(patient, context=self.get_serializer_context()).data)
+
     @extend_schema(tags=["Visits"], summary="Start (or resume) today's case for this patient", request=None,
                    responses={200: VisitDetailSerializer, 201: VisitDetailSerializer})
     @action(detail=True, methods=["post"], url_path="visits/start")
@@ -141,7 +196,7 @@ class PatientViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Patient]):
                    responses={200: VisitSummarySerializer(many=True)})
     @action(detail=True, methods=["get"], url_path="visits", pagination_class=None, filter_backends=[])
     def visit_list(self, request: Request, pk: str | None = None) -> Response:
-        """Doctors and admins. Compact rows for the timeline (not paginated)."""
+        """Doctors only. Compact rows for the timeline (not paginated)."""
         patient = self.get_object()
         visits = (
             Visit.objects.filter(patient=patient, status=Visit.Status.COMPLETED)
@@ -169,9 +224,10 @@ class PatientViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Patient]):
                    responses={200: VitalsPointSerializer(many=True)})
     @action(detail=True, methods=["get"], url_path="vitals-history", pagination_class=None, filter_backends=[])
     def vitals_history(self, request: Request, pk: str | None = None) -> Response:
-        """Every staff role. Oldest first, one point per visit that recorded any of these."""
+        """Doctors and receptionists. Oldest first, one point per visit that recorded any of these."""
         patient = self.get_object()
-        return Response(VitalsPointSerializer(visit_compare.vitals_history(patient), many=True).data)
+        rows = visible_vitals(request)
+        return Response(VitalsPointSerializer(visit_compare.vitals_history(patient, rows), many=True).data)
 
     @extend_schema(tags=["Patients"], summary="Issue a new temporary portal password", request=None,
                    responses={200: PortalLoginSerializer})
@@ -188,14 +244,28 @@ class PatientViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Patient]):
 
     @extend_schema(tags=["Patients"], summary="Find possible duplicate records",
                    parameters=[DuplicateQuerySerializer],
-                   responses=inline_serializer("Duplicates", {"matches": DuplicateMatchSerializer(many=True)}))
+                   responses=inline_serializer("Duplicates", {
+                       "matches": DuplicateMatchSerializer(many=True),
+                       "others": serializers.ListField(child=serializers.ListField(child=serializers.CharField())),
+                   }))
     @action(detail=False, methods=["get"], url_path="check-duplicate", pagination_class=None, filter_backends=[])
     def check_duplicate(self, request: Request) -> Response:
         """Matches the same phone number, or the same name (a matching birth date ranks it higher)."""
         query = DuplicateQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
-        matches = find_duplicates(**query.validated_data)
-        return Response({"matches": DuplicateMatchSerializer(matches, many=True).data})
+        # Archived records only for the admin. A doctor sees the details of their own patients only;
+        # anyone else who matches is just counted ("others"), so the form can still say "ask the front
+        # desk" without showing a stranger's name, phone and birth date (audit P-02).
+        base = Patient.objects.all() if user_role(request) == ADMIN else Patient.objects.active()
+        matches = find_duplicates(**query.validated_data, queryset=base, limit=None)
+        others: list[list[str]] = []
+        if is_doctor(request):
+            mine = set(scope_patients(base.filter(pk__in=[m.pk for m in matches]), request)
+                       .values_list("pk", flat=True))
+            others = [m.reasons for m in matches if m.pk not in mine]  # type: ignore[attr-defined]
+            matches = [m for m in matches if m.pk in mine]
+        return Response({"matches": DuplicateMatchSerializer(matches[:DUPLICATE_LIMIT], many=True).data,
+                         "others": others[:DUPLICATE_LIMIT]})
 
     @extend_schema(tags=["Patients"], summary="Latest recorded vitals",
                    responses=inline_serializer("LastVitals", {
@@ -204,9 +274,9 @@ class PatientViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Patient]):
                    }))
     @action(detail=True, methods=["get"], url_path="last-vitals")
     def last_vitals(self, request: Request, pk: str | None = None) -> Response:
-        """Receptionists record vitals, so every staff role may read the latest set."""
+        """Receptionists record vitals, so the care team (not the admin) may read the latest set."""
         patient = self.get_object()
-        vitals = Vitals.objects.filter(visit__patient=patient).order_by("-created_at").first()
+        vitals = visible_vitals(request).filter(visit__patient=patient).order_by("-created_at").first()
         return Response({
             "recorded_at": vitals.created_at if vitals else None,
             "vitals": VitalsSerializer(vitals).data if vitals else None,
@@ -238,7 +308,8 @@ class PatientChildViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Any]):
 
     def get_patient(self) -> Patient:
         if not hasattr(self, "_patient"):
-            self._patient = get_object_or_404(Patient, pk=self.kwargs["patient_pk"])
+            patients = scope_patients(Patient.objects.active(), self.request)
+            self._patient = get_object_or_404(patients, pk=self.kwargs["patient_pk"])
         return self._patient
 
     def get_queryset(self) -> QuerySet[Any]:
@@ -248,6 +319,13 @@ class PatientChildViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Any]):
 
     def get_create_kwargs(self) -> dict[str, Any]:
         return {"patient": self.get_patient()}
+
+    def get_serializer_context(self) -> dict[str, Any]:
+        """The patient, so history dates can be checked against the date of birth."""
+        context = super().get_serializer_context()
+        if not getattr(self, "swagger_fake_view", False) and "patient_pk" in self.kwargs:
+            context["patient"] = self.get_patient()
+        return context
 
 
 def child_schema(singular: str, plural: str) -> Any:
@@ -267,11 +345,11 @@ def child_schema(singular: str, plural: str) -> Any:
 
 @child_schema("allergy", "allergies")
 class AllergyViewSet(PatientChildViewSet):
-    """Receptionists may read allergies (allergy alert); only doctors write."""
+    """Receptionists may read allergies (allergy alert); only doctors write; never the admin."""
 
     model = Allergy
     serializer_class = AllergySerializer
-    read_roles = (DOCTOR, ADMIN, RECEPTIONIST)
+    read_roles = CARE_TEAM
 
 
 @child_schema("past medical condition", "past medical conditions")
@@ -316,7 +394,8 @@ class SocialHistoryView(AuditedViewSetMixin, generics.RetrieveUpdateAPIView[Soci
     permission_classes = [role_access(read=CLINICAL_ROLES, write=(DOCTOR,))]
 
     def get_object(self) -> SocialHistory:
-        patient = get_object_or_404(Patient, pk=self.kwargs["patient_pk"])
+        patient = get_object_or_404(scope_patients(Patient.objects.active(), self.request),
+                                    pk=self.kwargs["patient_pk"])
         return SocialHistory.objects.filter(patient=patient).first() or SocialHistory(patient=patient)
 
     def get_queryset(self) -> QuerySet[SocialHistory]:

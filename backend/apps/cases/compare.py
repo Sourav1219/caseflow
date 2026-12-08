@@ -2,6 +2,7 @@
 from decimal import Decimal
 from typing import Any
 
+from django.db.models import QuerySet
 from django.db.models.functions import Coalesce
 
 from apps.patients.models import Patient
@@ -111,10 +112,11 @@ def compare_visits(first: Visit, second: Visit) -> dict[str, Any]:
     }
 
 
-def vitals_history(patient: Patient) -> list[dict[str, Any]]:
-    """BP, pulse, weight, BMI and SpO2 of every visit that recorded any of them, oldest first."""
+def vitals_history(patient: Patient, rows: QuerySet[Vitals] | None = None) -> list[dict[str, Any]]:
+    """BP, pulse, weight, BMI and SpO2 of every visit that recorded any of them, oldest first.
+    `rows`: the vitals the caller may see (a doctor: never a colleague's draft); default all."""
     rows = (
-        Vitals.objects.filter(visit__patient=patient)
+        (Vitals.objects.all() if rows is None else rows).filter(visit__patient=patient)
         .select_related("visit")
         .order_by(Coalesce("visit__started_at", "visit__created_at"), "visit_id")
     )

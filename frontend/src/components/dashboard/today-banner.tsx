@@ -3,11 +3,12 @@
 /**
  * TodayBanner: the top of every dashboard. A dark pine panel with the eyebrow (date and role), the
  * greeting, one short line, three figures that roll in (NumberFlow, as Skiper UI skiper37) and the two
- * main actions. On large screens our SageSprig grows out of the bottom right corner.
+ * main actions. On large screens a line drawing fills the right side: `art` (each role can have its
+ * own), else our SageSprig growing out of the bottom right corner.
  * A figure without a value yet shows "–".
  */
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import { ArrowIcon } from "@/components/fx/animated-icons";
 import { AnimatedNumber } from "@/components/fx/animated-number";
@@ -41,7 +42,12 @@ export interface TodayBannerProps {
   note?: string;
   action: BannerLink;
   secondary?: BannerLink;
+  /** The drawing on the right (large screens). Size it with BANNER_ART_CLASS. Default: SageSprig. */
+  art?: ReactNode;
 }
+
+/** Where a banner drawing sits: anchored to the bottom, a little taller than the banner. */
+export const BANNER_ART_CLASS = "absolute inset-x-0 bottom-0 h-[112%] w-full";
 
 const MARKER: Record<FigureTone, string> = {
   done: "bg-on-inverse-body",
@@ -57,16 +63,30 @@ export function TodayBanner({
   note,
   action,
   secondary,
+  art,
 }: TodayBannerProps) {
+  // The drawing's endless sway costs a repaint every frame, so pause it while it's scrolled out of
+  // view (set on the DOM directly: no re-render). See `.cf-swing` in globals.css.
+  const artRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = artRef.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(([entry]) =>
+      node.toggleAttribute("data-paused", !entry.isIntersecting),
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <section className="grid gap-6 overflow-hidden rounded-lg bg-inverse p-4 text-on-inverse-body shadow-card sm:p-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="px-2 py-3 sm:px-4 lg:py-6 lg:pl-6">
         <div className="flex min-h-5 flex-wrap items-center gap-2 text-xs font-medium tracking-[0.14em] text-on-inverse-accent uppercase">
           {eyebrow}
         </div>
-        <h1 className="mt-3 font-display text-4xl leading-[1.05] text-balance text-on-inverse sm:text-5xl">
+        <h2 className="mt-3 font-display text-4xl leading-[1.05] text-balance text-on-inverse sm:text-5xl">
           {greeting}
-        </h1>
+        </h2>
         {context ? <p className="mt-3 max-w-xl text-base leading-relaxed">{context}</p> : null}
 
         <dl className="mt-7 grid max-w-xl grid-cols-3 divide-x divide-on-inverse-line">
@@ -115,8 +135,8 @@ export function TodayBanner({
         </div>
       </div>
 
-      <div aria-hidden className="relative -my-5 -mr-5 hidden self-stretch lg:block">
-        <SageSprig className="absolute inset-x-0 bottom-0 h-[112%] w-full" />
+      <div ref={artRef} aria-hidden className="relative -my-5 -mr-5 hidden self-stretch lg:block">
+        {art ?? <SageSprig className={BANNER_ART_CLASS} />}
       </div>
     </section>
   );

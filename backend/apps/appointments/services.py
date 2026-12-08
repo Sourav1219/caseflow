@@ -47,10 +47,11 @@ def add_minutes(time: datetime.time, minutes: int) -> datetime.time | None:
     return moment.time() if moment.date() == datetime.date.min else None
 
 
-def free_slots(doctor: AbstractBaseUser, date: datetime.date, now: datetime.datetime | None = None
-               ) -> list[dict[str, datetime.time]]:
+def free_slots(doctor: AbstractBaseUser, date: datetime.date, now: datetime.datetime | None = None,
+               exclude: int | None = None) -> list[dict[str, datetime.time]]:
     """The doctor's open slots that day: their schedule cut into the clinic's slot length, minus
-    bookings that aren't cancelled (walk-ins don't hold a slot), minus times already past."""
+    bookings that aren't cancelled (walk-ins don't hold a slot), minus times already past. `exclude`
+    is a booking being moved, which doesn't block its own slot."""
     clinic = ClinicSettings.load()
     local_now = timezone.localtime(now or timezone.now())
     if date < local_now.date() or date.weekday() not in clinic.working_days:
@@ -59,14 +60,17 @@ def free_slots(doctor: AbstractBaseUser, date: datetime.date, now: datetime.date
         Appointment.objects.filter(doctor=doctor, date=date)
         .exclude(status=S.CANCELLED)
         .exclude(source=Appointment.Source.WALK_IN)
+        .exclude(pk=exclude)
         .values_list("start_time", "end_time")
     )
     slots: list[dict[str, datetime.time]] = []
     for shift in DoctorSchedule.objects.filter(doctor=doctor, weekday=date.weekday()).order_by("start_time"):
-        start: datetime.time | None = shift.start_time
+        # Within the shift and the opening hours both, even if a shift was left outside them.
+        start: datetime.time | None = max(shift.start_time, clinic.open_time)
+        last = min(shift.end_time, clinic.close_time)
         while start is not None:
             end = add_minutes(start, clinic.slot_minutes)
-            if end is None or end > shift.end_time:
+            if end is None or end > last:
                 break
             past = date == local_now.date() and start <= local_now.time()
             taken = any(b_start < end and start < b_end for b_start, b_end in booked)
@@ -76,8 +80,9 @@ def free_slots(doctor: AbstractBaseUser, date: datetime.date, now: datetime.date
     return slots
 
 
-def is_free(doctor: AbstractBaseUser, date: datetime.date, start: datetime.time) -> bool:
-    return any(slot["start_time"] == start for slot in free_slots(doctor, date))
+def is_free(doctor: AbstractBaseUser, date: datetime.date, start: datetime.time, exclude: int | None = None
+            ) -> bool:
+    return any(slot["start_time"] == start for slot in free_slots(doctor, date, exclude=exclude))
 
 
 def check_transition(appointment: Appointment, to: str, user: AbstractBaseUser) -> None:
@@ -164,7 +169,8 @@ def todays_queue(doctor_id: int | None) -> dict[str, Any]:
     """Today's appointments grouped for the queue board, with how long each patient waited."""
     now = timezone.now()
     today = timezone.localdate()
-    rows = Appointment.objects.filter(date=today).select_related("patient", "doctor", "visit")
+    rows = Appointment.objects.filter(date=today, patient__archived_at__isnull=True).select_related(
+        "patient", "doctor", "visit")  # an archived patient leaves the queue
     if doctor_id:
         rows = rows.filter(doctor_id=doctor_id)
     vitals_done = appointments_with_vitals(rows)
@@ -199,6 +205,7 @@ def todays_queue(doctor_id: int | None) -> dict[str, Any]:
         members = sorted((a for a in rows if a.status in statuses), key=order[group])
         result[group] = [entry(a) for a in members]
     result["counts"] = {
+        **{group: len(result[group]) for group in QUEUE_GROUPS},
         "requested": sum(1 for a in rows if a.status == S.REQUESTED),
         "no_show": sum(1 for a in rows if a.status == S.NO_SHOW),
         "cancelled": sum(1 for a in rows if a.status == S.CANCELLED),

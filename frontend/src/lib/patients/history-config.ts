@@ -178,14 +178,49 @@ export const HISTORY: HistoryResource[] = [
   },
 ];
 
-/** zod schema for a resource's dialog. Inputs hold strings (booleans for checkboxes). */
-export function historySchema(fields: HistoryField[]) {
+/** Year fields in history (Django's HistoryDateRules.check_year). */
+export const YEAR_FIELDS = new Set(["diagnosed_year", "year"]);
+
+/** A history year: from the year of birth (or 1900) to this year, Django's message. */
+export function historyYearError(raw: string, born?: string | null): string | null {
+  const text = raw.trim();
+  if (text === "") return null;
+  const value = Number(text);
+  const now = Number(clinicToday().slice(0, 4));
+  const first = Math.max(1900, born ? Number(born.slice(0, 4)) : 1900);
+  if (!Number.isInteger(value) || value < first || value > now)
+    return `Enter a year from ${first} to ${now}.`;
+  return null;
+}
+
+/** A history date: not in the future, not before birth, 1900 or later (Django's messages). */
+export function historyDateError(raw: string, born?: string | null): string | null {
+  const text = raw.trim();
+  if (text === "") return null;
+  if (text > clinicToday()) return "This date can't be in the future.";
+  if (born && text < born) return "This date is before the patient was born.";
+  if (text < "1900-01-01") return "Enter a year of 1900 or later.";
+  return null;
+}
+
+/** zod schema for a resource's dialog. Inputs hold strings (booleans for checkboxes). `born` (the
+ * patient's date of birth) gives the same year and date limits Django uses (audit VAL-08). */
+export function historySchema(fields: HistoryField[], born?: string | null) {
   return z.object(
     Object.fromEntries(
       fields.map((field) => {
         if (field.type === "checkbox") return [field.name, z.boolean()];
         let rule: z.ZodType<string, string> = z.string().trim();
         if (field.required) rule = rule.refine((value) => value !== "", `${field.label} is required.`);
+        if (YEAR_FIELDS.has(field.name)) {
+          return [
+            field.name,
+            rule.superRefine((value, ctx) => {
+              const error = historyYearError(value, born);
+              if (error) ctx.addIssue({ code: "custom", message: error });
+            }),
+          ];
+        }
         if (field.type === "number") {
           const { min = 0, max = Number.MAX_SAFE_INTEGER } = field;
           rule = rule.refine(
@@ -194,10 +229,13 @@ export function historySchema(fields: HistoryField[]) {
           );
         }
         if (field.type === "date") {
-          rule = rule.refine(
-            (value) => value === "" || value <= clinicToday(),
-            "This date is in the future.",
-          );
+          return [
+            field.name,
+            rule.superRefine((value, ctx) => {
+              const error = historyDateError(value, born);
+              if (error) ctx.addIssue({ code: "custom", message: error });
+            }),
+          ];
         }
         return [field.name, rule];
       }),

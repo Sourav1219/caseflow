@@ -9,6 +9,8 @@ from rest_framework.filters import OrderingFilter
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
+from apps.core.permissions import is_admin
+
 from .models import Patient
 
 
@@ -29,9 +31,15 @@ class PatientFilter(django_filters.FilterSet):
     age_min = django_filters.NumberFilter(method="filter_age_min", min_value=0, max_value=130)
     age_max = django_filters.NumberFilter(method="filter_age_max", min_value=0, max_value=130)
 
+    blood_group = django_filters.CharFilter(method="filter_blood_group")
+
     class Meta:
         model = Patient
         fields = ["gender", "blood_group", "city"]
+
+    def filter_blood_group(self, queryset: QuerySet[Patient], name: str, value: Any) -> QuerySet[Patient]:
+        """Ignored for the admin, who doesn't see blood groups."""
+        return queryset if is_admin(self.request) else queryset.filter(blood_group=value)
 
     def filter_age_min(self, queryset: QuerySet[Patient], name: str, value: Any) -> QuerySet[Patient]:
         """At least `value` completed years old."""
@@ -49,6 +57,8 @@ class PatientOrdering(OrderingFilter):
         ordering = self.get_ordering(request, queryset, view) or []
         terms: list[Any] = []
         for term in ordering:
+            if term.lstrip("-") == "last_visit" and is_admin(request):
+                continue  # visit dates are medical information the admin doesn't see
             if term.lstrip("-") == "last_visit":
                 column = F("last_visit")
                 terms.append(column.desc(nulls_last=True) if term.startswith("-") else column.asc(nulls_last=True))

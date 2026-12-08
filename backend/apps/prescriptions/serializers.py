@@ -1,4 +1,5 @@
 """Serializers for drugs, prescriptions and templates."""
+import re
 from typing import Any
 
 from django.db import transaction
@@ -6,8 +7,15 @@ from rest_framework import serializers
 
 from apps.cases.models import Visit
 from apps.core.exceptions import Conflict
+from apps.core.validators import LIST_LIMITS, too_many
 
 from .models import Drug, Prescription, PrescriptionItem, PrescriptionTemplate
+
+MAX_DURATION_DAYS = 365  # as the builder allows
+# Doses for morning, afternoon and night (optionally bedtime): whole numbers or halves, e.g. 1-0-1, 1/2-0-1.
+DOSE = r"(?:\d{1,2}(?:\.5)?|½|1/2)"
+FREQUENCY_PATTERN = re.compile(rf"{DOSE}(?:-{DOSE}){{2,3}}")
+FREQUENCY_WORDS = re.compile(r"[A-Za-z][A-Za-z0-9 ./-]{0,19}")
 
 
 class DrugSerializer(serializers.ModelSerializer[Drug]):
@@ -34,6 +42,20 @@ class PrescriptionItemSerializer(serializers.ModelSerializer[PrescriptionItem]):
         """From the catalogue drug, so the allergy check can match it too."""
         return item.drug.generic_name if item.drug_id and item.drug else ""
 
+    def validate_duration_days(self, value: int | None) -> int | None:
+        if value is not None and not 1 <= value <= MAX_DURATION_DAYS:
+            raise serializers.ValidationError(f"Enter 1 to {MAX_DURATION_DAYS} days, or leave it empty.")
+        return value
+
+    def validate_frequency(self, value: str) -> str:
+        """Morning-afternoon-night doses (1-0-1, 1/2-0-1) or a short written schedule (SOS, weekly)."""
+        value = " ".join(value.split())
+        if value and not (FREQUENCY_PATTERN.fullmatch(value) or FREQUENCY_WORDS.fullmatch(value)):
+            raise serializers.ValidationError(
+                "Write it as morning-afternoon-night (e.g. 1-0-1) or in words (e.g. SOS, once a week)."
+            )
+        return value
+
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if not attrs.get("drug") and not (attrs.get("drug_name") or "").strip():
             raise serializers.ValidationError({"drug_name": ["Choose a drug or type a drug name."]})
@@ -57,6 +79,11 @@ class PrescriptionSerializer(serializers.ModelSerializer[Prescription]):
     def get_created_by_name(self, prescription: Prescription) -> str | None:
         user = prescription.created_by
         return (user.get_full_name() or user.username) if user else None
+
+    def validate_items(self, value: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if len(value) > LIST_LIMITS["prescription_items"]:
+            raise serializers.ValidationError(too_many("prescription_items", "medicines"))
+        return value
 
     def validate_visit(self, visit: Visit) -> Visit:
         if self.instance is not None and visit != self.instance.visit:
@@ -102,6 +129,8 @@ class PrescriptionTemplateSerializer(serializers.ModelSerializer[PrescriptionTem
         """Each line must be a valid prescription line; unknown keys are dropped."""
         if not isinstance(value, list) or any(not isinstance(i, dict) or not i.get("drug_name") for i in value):
             raise serializers.ValidationError("Use a list of objects, each with at least drug_name.")
+        if len(value) > LIST_LIMITS["prescription_items"]:
+            raise serializers.ValidationError(too_many("prescription_items", "medicines"))
         lines = PrescriptionItemSerializer(data=value, many=True)
         if not lines.is_valid():
             raise serializers.ValidationError("Some lines have invalid values.")

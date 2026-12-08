@@ -14,6 +14,13 @@ import { NextResponse, type NextRequest } from "next/server";
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   if (pathname.startsWith("/api/")) return NextResponse.next();
+  // The dashboard lab is dev-only design demos: a real 404 in production, before any sign-in check or
+  // streamed page (its layout's notFound() still answered 200; audit L06).
+  if (
+    process.env.NODE_ENV === "production" &&
+    (pathname === "/admin/lab" || pathname.startsWith("/admin/lab/"))
+  )
+    return new NextResponse("Not found", { status: 404, headers: { "X-Robots-Tag": "noindex" } });
   if (request.cookies.has("access") || request.cookies.has("refresh")) return NextResponse.next();
 
   const login = new URL("/login", request.url);

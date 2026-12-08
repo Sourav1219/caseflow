@@ -1,9 +1,12 @@
 """Root URL configuration. Every API route lives under /api/."""
-from django.conf import settings
-from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+
+from apps.core.admin_guard import limit_admin_login
+
+# The admin's own login page gets the API's sign-in limit (apps/core/admin_guard.py).
+admin.site.login = limit_admin_login(admin.site.login)  # type: ignore[method-assign]
 
 api_patterns = [
     path("", include("apps.core.urls")),
@@ -16,8 +19,12 @@ api_patterns = [
     path("", include("apps.clinic.urls")),
     path("", include("apps.portal.urls")),
     path("", include("apps.audit.urls")),
+    path("", include("apps.analytics.urls")),
+    path("", include("apps.search.urls")),
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
-    path("docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
+    # GET only: its HTML renderer has no template for OPTIONS, which answered 500 (audit P-11).
+    path("docs/", SpectacularSwaggerView.as_view(url_name="schema", http_method_names=["get", "head"]),
+         name="swagger-ui"),
 ]
 
 urlpatterns = [
@@ -25,7 +32,5 @@ urlpatterns = [
     path("api/", include(api_patterns)),
 ]
 
-if settings.DEBUG:
-    # Serve uploaded files in development only. Patient documents are NOT linked from the API by
-    # /media/ URL; they are downloaded via /api/documents/{id}/download/ after a permission check.
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+# Uploaded files are never served from /media/, not even in development (audit P-01): photos, documents,
+# the logo and PDFs all go through endpoints that check who is asking.

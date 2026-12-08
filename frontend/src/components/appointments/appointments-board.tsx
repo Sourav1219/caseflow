@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * Appointments (reception, also open to doctors): a day view with a column per doctor and a row per
- * slot, and a week view. Click an empty slot to book it, a booking to see it and move it on.
+ * Appointments: a day view with a column per doctor and a row per slot, and a week view. The front
+ * desk sees every doctor; a doctor sees only their own diary (Django returns only their bookings, see
+ * apps/cases/care.py, and refuses bookings with a colleague). Click an empty slot to book it, a booking to see it and move it on.
  * Portal requests waiting for the clinic are listed first ("To confirm").
  * Walk-ins don't hold a slot, so they appear on the queue board rather than here.
  */
@@ -10,6 +11,7 @@ import { useQueries } from "@tanstack/react-query";
 import { CalendarDaysIcon, ChevronLeftIcon, ChevronRightIcon, InboxIcon, PlusIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { useAuth } from "@/components/auth/auth-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -47,7 +49,10 @@ export function AppointmentsBoard() {
   const [view, setView] = useState<View>("day");
   const [booking, setBooking] = useState<SlotChoice | null>(null);
   const [opened, setOpened] = useState<Appointment | null>(null);
+  const { user, role } = useAuth();
+  const own = role === "DOCTOR";
   const doctors = useDoctors();
+  const shown = own ? doctors.data?.filter((doctor) => doctor.id === user.id) : doctors.data;
   const clinic = useClinic();
   const from = view === "day" ? date : mondayOf(date);
   const to = view === "day" ? date : addDays(from, 6);
@@ -117,13 +122,14 @@ export function AppointmentsBoard() {
 
       {doctors.isPending || clinic.isPending || appointments.isPending ? (
         <Skeleton className="h-96 rounded-lg" />
-      ) : doctors.isError || clinic.isError || appointments.isError ? (
+      ) : doctors.isError || clinic.isError || appointments.isError || !shown ? (
         <p className="text-sm text-status-urgent-text">The appointments couldn&apos;t be loaded.</p>
       ) : view === "day" ? (
         <DayView
           date={date}
           today={today}
-          doctors={doctors.data}
+          doctors={shown}
+          own={own}
           clinic={clinic.data}
           appointments={appointments.data.filter(holdsSlot)}
           walkIns={appointments.data.filter((a) => a.source === "WALK_IN" && a.status !== "CANCELLED").length}
@@ -190,6 +196,7 @@ function DayView({
   date,
   today,
   doctors,
+  own,
   clinic,
   appointments,
   walkIns,
@@ -199,6 +206,7 @@ function DayView({
   date: string;
   today: string;
   doctors: Doctor[];
+  own: boolean;
   clinic: ClinicSettings;
   appointments: Appointment[];
   walkIns: number;
@@ -242,7 +250,9 @@ function DayView({
   if (!visible.length)
     return (
       <p className="rounded-lg border border-line bg-card p-8 text-center text-sm text-ink-muted">
-        No doctor works on {dayLabel(date, "EEEE")}s.
+        {own
+          ? `You don't have hours on ${dayLabel(date, "EEEE")}s.`
+          : `No doctor works on ${dayLabel(date, "EEEE")}s.`}
       </p>
     );
 

@@ -2,7 +2,7 @@
 import datetime
 import re
 
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 
 from .models import Patient
 
@@ -10,7 +10,8 @@ LIMIT = 5
 
 
 def find_duplicates(
-    phone: str = "", name: str = "", dob: datetime.date | None = None, exclude: int | None = None
+    phone: str = "", name: str = "", dob: datetime.date | None = None, exclude: int | None = None,
+    queryset: QuerySet[Patient] | None = None, limit: int | None = LIMIT,
 ) -> list[Patient]:
     """Records with the same phone number (last 10 digits) or the same name.
 
@@ -31,7 +32,8 @@ def find_duplicates(
     if not query:
         return []
 
-    candidates = Patient.objects.filter(query)
+    # The caller passes what the user may look through (archived records only for the admin).
+    candidates = (Patient.objects.all() if queryset is None else queryset).filter(query)
     if exclude:
         candidates = candidates.exclude(pk=exclude)
 
@@ -51,4 +53,4 @@ def find_duplicates(
         matches.append(patient)
 
     matches.sort(key=lambda p: ("phone" not in p.reasons, "dob" not in p.reasons))
-    return matches[:LIMIT]
+    return matches[:limit] if limit else matches

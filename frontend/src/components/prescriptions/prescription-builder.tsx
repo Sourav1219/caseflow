@@ -26,6 +26,9 @@ import {
   allergyMatches,
   DURATIONS,
   FREQUENCIES,
+  daysError,
+  FREQUENCY_MESSAGE,
+  isFrequency,
   TIMINGS,
   type Prescription,
   type PrescriptionItem,
@@ -34,6 +37,7 @@ import {
 } from "@/lib/prescriptions/rx";
 import type { VisitDetail } from "@/lib/visits/types";
 import { cn } from "@/lib/utils";
+import { LIST_LIMITS } from "@/lib/validation";
 
 import { DrugSearch } from "./drug-search";
 import { ApplyTemplateMenu, SaveTemplateButton } from "./template-menus";
@@ -90,15 +94,18 @@ const toItems = (rows: Row[]) =>
       dose: row.dose.trim(),
       frequency: row.frequency.trim(),
       timing: row.timing,
-      duration_days: Number(row.days) > 0 ? Math.min(365, Math.round(Number(row.days))) : null,
+      duration_days: row.days.trim() ? Number(row.days) : null, // checked by daysError first
       instructions: row.instructions.trim(),
     }));
 
 export function PrescriptionBuilder({ visit }: { visit: VisitDetail }) {
-  const { schedule, flush } = useAutosave();
+  const { schedule, flush, hold, recall } = useAutosave();
   const queryClient = useQueryClient();
   const patient = usePatient(visit.patient);
-  const [rows, setRows] = useState<Row[]>(() => (visit.prescription_items ?? []).map(toRow));
+  // Rows held back last time (something couldn't be saved) come back as they were (audit VAL-06).
+  const [rows, setRows] = useState<Row[]>(
+    () => recall<Row[]>("prescription") ?? (visit.prescription_items ?? []).map(toRow),
+  );
   const [applying, setApplying] = useState(false);
 
   /** The visit's prescription id. Asks the server if the cached visit doesn't know one yet, so two
@@ -133,6 +140,17 @@ export function PrescriptionBuilder({ visit }: { visit: VisitDetail }) {
 
   const commit = (next: Row[]) => {
     setRows(next);
+    // A frequency or a number of days Django would refuse isn't sent; the message shows under it
+    // until corrected, and Complete waits for it.
+    const invalid = next.filter(
+      (row) => row.name.trim() && (!isFrequency(row.frequency) || daysError(row.days)),
+    );
+    if (invalid.length) {
+      const names = invalid.map((row) => row.name.trim()).join(", ");
+      hold("prescription", `Prescription: check ${names}.`, next);
+      return;
+    }
+    hold("prescription", null);
     schedule("prescription", () => save(next));
   };
   const update = (key: string, patch: Partial<Row>) =>
@@ -190,6 +208,7 @@ export function PrescriptionBuilder({ visit }: { visit: VisitDetail }) {
               matches={allergyMatches(allergies, row.name, row.generic)}
               onChange={(patch) => update(row.key, patch)}
               onDuplicate={() =>
+                rows.length < LIST_LIMITS.prescriptionItems &&
                 commit([...rows.slice(0, index + 1), { ...row, key: newKey() }, ...rows.slice(index + 1)])
               }
               onRemove={() => commit(rows.filter((item) => item.key !== row.key))}
@@ -199,7 +218,18 @@ export function PrescriptionBuilder({ visit }: { visit: VisitDetail }) {
       </Reorder.Group>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <Button type="button" size="sm" variant="outline" onClick={() => setRows([...rows, blankRow()])}>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={rows.length >= LIST_LIMITS.prescriptionItems}
+          title={
+            rows.length >= LIST_LIMITS.prescriptionItems
+              ? `${LIST_LIMITS.prescriptionItems} medicines is the most`
+              : undefined
+          }
+          onClick={() => setRows([...rows, blankRow()])}
+        >
           <PlusIcon /> Add medicine
         </Button>
         {allergies.length ? (
@@ -341,12 +371,23 @@ function MedicineRow({
           {row.custom ? (
             <Input
               aria-label={`Custom frequency of medicine ${number}`}
-              placeholder="e.g. weekly"
+              aria-invalid={!isFrequency(row.frequency) || undefined}
+              aria-describedby={isFrequency(row.frequency) ? undefined : `frequency-error-${row.key}`}
+              placeholder="e.g. 1-1-0-1, weekly"
               maxLength={20}
               value={row.frequency}
               onChange={(event) => onChange({ frequency: event.target.value })}
-              className="h-8 w-32"
+              className="h-8 w-40"
             />
+          ) : null}
+          {row.custom && !isFrequency(row.frequency) ? (
+            <p
+              id={`frequency-error-${row.key}`}
+              role="alert"
+              className="basis-full text-xs text-status-urgent-text"
+            >
+              {FREQUENCY_MESSAGE}
+            </p>
           ) : null}
         </div>
 
@@ -398,8 +439,19 @@ function MedicineRow({
               placeholder="Days"
               value={row.days}
               onChange={(event) => onChange({ days: event.target.value })}
+              aria-invalid={daysError(row.days) ? true : undefined}
+              aria-describedby={daysError(row.days) ? `days-error-${row.key}` : undefined}
               className="h-8 w-20 font-mono"
             />
+            {daysError(row.days) ? (
+              <p
+                id={`days-error-${row.key}`}
+                role="alert"
+                className="basis-full text-xs text-status-urgent-text"
+              >
+                {daysError(row.days)}
+              </p>
+            ) : null}
           </div>
         </div>
 

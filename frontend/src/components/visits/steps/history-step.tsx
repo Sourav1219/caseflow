@@ -12,7 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { CONDITION_STATUS, RELATIONS } from "@/lib/patients/history-config";
+import { usePatient } from "@/components/patients/use-patient";
+import { CONDITION_STATUS, historyYearError, RELATIONS, YEAR_FIELDS } from "@/lib/patients/history-config";
 import type { VisitDetail, VisitHistory, VisitHistoryRequest } from "@/lib/visits/types";
 
 import { useAutosave } from "../autosave";
@@ -141,6 +142,17 @@ function toPayload(rows: Row[], columns: Column[]): Record<string, unknown>[] {
     });
 }
 
+/** Why a cell can't be saved (Django's messages), or null: years from birth to now, onset 0-120. */
+function cellError(column: Column, value: Cell, born?: string | null): string | null {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (column.type !== "number" || text === "") return null;
+  if (YEAR_FIELDS.has(column.name)) return historyYearError(text, born);
+  const number = Number(text);
+  if (column.name === "age_at_onset" && (!Number.isInteger(number) || number < 0 || number > 120))
+    return "Enter a number from 0 to 120.";
+  return null;
+}
+
 const time = (iso: string) =>
   new Intl.DateTimeFormat("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false }).format(
     new Date(iso),
@@ -148,6 +160,7 @@ const time = (iso: string) =>
 
 export function HistoryStep({ visit }: { visit: VisitDetail }) {
   const history = useVisitHistory(visit.id);
+  const patient = usePatient(visit.patient);
   if (history.isPending)
     return (
       <div className="space-y-4">
@@ -161,30 +174,43 @@ export function HistoryStep({ visit }: { visit: VisitDetail }) {
         <p className="text-sm text-status-urgent-text">{history.error.detail}</p>
       </StepCard>
     );
-  return <HistoryEditor visitId={visit.id} history={history.data} />;
+  return <HistoryEditor visitId={visit.id} history={history.data} born={patient.data?.date_of_birth} />;
 }
 
-function HistoryEditor({ visitId, history }: { visitId: number; history: VisitHistory }) {
-  const { schedule } = useAutosave();
+function HistoryEditor({
+  visitId,
+  history,
+  born,
+}: {
+  visitId: number;
+  history: VisitHistory;
+  born?: string | null;
+}) {
+  const { schedule, hold, recall } = useAutosave();
   const save = useSaveHistory(visitId);
+  // Held back last time this step was open (something couldn't be saved): it comes back as it was.
+  const kept = recall<{ lists: Lists; social: Social | null }>("history");
   const [lists, setLists] = useState<Lists>(
     () =>
-      Object.fromEntries(
+      kept?.lists ??
+      (Object.fromEntries(
         LISTS.map((list) => [
           list.name,
           toRows(history[list.name] as Record<string, unknown>[] | undefined, list.columns),
         ]),
-      ) as Lists,
+      ) as Lists),
   );
   const [social, setSocial] = useState<Social | null>(() =>
-    history.social_history
-      ? Object.fromEntries(
-          SOCIAL_FIELDS.map((field) => {
-            const value = (history.social_history as Record<string, unknown>)[field.name];
-            return [field.name, value == null ? "" : String(value)];
-          }),
-        )
-      : null,
+    kept
+      ? kept.social
+      : history.social_history
+        ? Object.fromEntries(
+            SOCIAL_FIELDS.map((field) => {
+              const value = (history.social_history as Record<string, unknown>)[field.name];
+              return [field.name, value == null ? "" : String(value)];
+            }),
+          )
+        : null,
   );
   const [edited, setEdited] = useState(false);
 
@@ -192,6 +218,17 @@ function HistoryEditor({ visitId, history }: { visitId: number; history: VisitHi
     setLists(nextLists);
     setSocial(nextSocial);
     setEdited(true);
+    // A year or age Django would refuse isn't sent: it shows under its cell and Complete waits.
+    const invalid = LISTS.filter((list) =>
+      nextLists[list.name].some((row) =>
+        list.columns.some((column) => cellError(column, row[column.name] as Cell, born)),
+      ),
+    ).map((list) => list.title.toLowerCase());
+    if (invalid.length) {
+      hold("history", `History: check ${invalid.join(", ")}.`, { lists: nextLists, social: nextSocial });
+      return;
+    }
+    hold("history", null);
     const body: Record<string, unknown> = Object.fromEntries(
       LISTS.map((list) => [list.name, toPayload(nextLists[list.name], list.columns)]),
     );
@@ -269,6 +306,8 @@ function HistoryEditor({ visitId, history }: { visitId: number; history: VisitHi
                       label={`${column.label}, row ${index + 1}`}
                       value={row[column.name] as Cell}
                       onChange={(value) => updateRow(list.name, row.key, column.name, value)}
+                      error={cellError(column, row[column.name] as Cell, born)}
+                      errorId={`history-error-${row.key}-${column.name}`}
                     />
                   ))}
                   <Button
@@ -286,6 +325,19 @@ function HistoryEditor({ visitId, history }: { visitId: number; history: VisitHi
                   >
                     <Trash2Icon />
                   </Button>
+                  {list.columns.map((column) => {
+                    const error = cellError(column, row[column.name] as Cell, born);
+                    return error ? (
+                      <p
+                        key={column.name}
+                        id={`history-error-${row.key}-${column.name}`}
+                        role="alert"
+                        className="basis-full text-xs text-status-urgent-text"
+                      >
+                        {column.label}: {error}
+                      </p>
+                    ) : null;
+                  })}
                 </li>
               ))}
             </ul>
@@ -356,11 +408,15 @@ function CellInput({
   label,
   value,
   onChange,
+  error,
+  errorId,
 }: {
   column: Column;
   label: string;
   value: Cell;
   onChange: (value: Cell) => void;
+  error?: string | null;
+  errorId?: string;
 }) {
   if (column.type === "checkbox")
     return (
@@ -396,6 +452,8 @@ function CellInput({
       placeholder={column.placeholder}
       value={String(value ?? "")}
       onChange={(event) => onChange(event.target.value)}
+      aria-invalid={error ? true : undefined}
+      aria-describedby={error ? errorId : undefined}
       className={column.type === "number" ? "w-24 font-mono" : column.required ? "min-w-40 flex-1" : "w-36"}
     />
   );

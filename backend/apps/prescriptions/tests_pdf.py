@@ -51,7 +51,7 @@ class PdfTests(PrescriptionBase):
         self.complete()
         self.assertEqual(self.get_pdf().status_code, status.HTTP_200_OK)
         self.auth(self.admin)
-        self.assertEqual(self.get_pdf().status_code, status.HTTP_200_OK)
+        self.assertEqual(self.get_pdf().status_code, status.HTTP_403_FORBIDDEN)
         stranger = make_user("pat2", "PATIENT")
         make_patient(phone="9876500044", user=stranger)
         self.auth(stranger)  # someone else's prescription doesn't exist for them (Phase 11)

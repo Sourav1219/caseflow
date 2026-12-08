@@ -13,6 +13,10 @@ const nextConfig: NextConfig = {
     // Uploads go through the /api proxy. Django allows 10 MB files; multipart adds overhead, and
     // Next silently truncates bodies above this limit once a proxy.ts exists (Phase 6).
     proxyClientMaxBodySize: "12mb",
+    // Every signed-in page sits under a layout that checks the session with Django on each request
+    // (on purpose, see app/(app)/layout.tsx), so automatic "instant navigation" checks flag them all.
+    // Validate only segments that declare `instant` themselves (the session layouts say `false`).
+    instantInsights: { validationLevel: "manual-warning" },
   },
   turbopack: {
     rules: {
@@ -21,6 +25,29 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  // Security headers for every page (API responses carry Django's own). The previews' iframes show
+  // same-origin blob URLs, so framing by other sites is refused without blocking them; the microphone
+  // stays allowed for the case wizard's dictation.
+  async headers() {
+    return [
+      {
+        source: "/((?!api/).*)",
+        headers: [
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          {
+            key: "Content-Security-Policy",
+            value: "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+          },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), geolocation=(), payment=(), usb=(), microphone=(self)",
+          },
+        ],
+      },
+    ];
   },
   async rewrites() {
     return [

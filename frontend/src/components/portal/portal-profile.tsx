@@ -17,6 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { api, isApiError, type FieldErrors } from "@/lib/api";
 import { formatDate, GENDERS, labelOf, SEVERITIES } from "@/lib/patients/format";
+import { ADDRESS_MAX, isPersonName, MOBILE_MESSAGE, nameMessage, normalizeMobile } from "@/lib/validation";
 
 import { PortalPage } from "./portal-page";
 import { usePortalProfile, type PortalProfile as Profile } from "./use-portal";
@@ -59,8 +60,21 @@ function ProfileBody({ profile }: { profile: Profile }) {
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
+    // The same checks Django makes (lib/validation.ts), so mistakes show before sending.
+    const problems: FieldErrors = {};
+    if (!normalizeMobile(values.phone)) problems.phone = [MOBILE_MESSAGE];
+    if (values.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim()))
+      problems.email = ["Enter a valid email address."];
+    if (values.city.trim() && !isPersonName(values.city)) problems.city = [nameMessage("city")];
+    if (values.address.length > ADDRESS_MAX)
+      problems.address = [`Ensure this field has no more than ${ADDRESS_MAX} characters.`];
+    if (values.emergency_contact_name.trim() && !isPersonName(values.emergency_contact_name))
+      problems.emergency_contact_name = [nameMessage("contact's name")];
+    if (values.emergency_contact_phone.trim() && !normalizeMobile(values.emergency_contact_phone))
+      problems.emergency_contact_phone = [MOBILE_MESSAGE];
+    setErrors(problems);
+    if (Object.keys(problems).length) return;
     setBusy(true);
-    setErrors({});
     try {
       const saved = await api.patch<Profile>("/api/portal/me/", values);
       queryClient.setQueryData(["portal", "me"], saved);
@@ -135,6 +149,7 @@ function ProfileBody({ profile }: { profile: Profile }) {
                 <Textarea
                   id={id}
                   rows={2}
+                  maxLength={ADDRESS_MAX}
                   value={values[field.name]}
                   onChange={(event) => setValues({ ...values, [field.name]: event.target.value })}
                   aria-invalid={Boolean(error) || undefined}

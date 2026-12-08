@@ -40,7 +40,7 @@ export function DraftsList() {
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <div>
-        <h1 className="font-display text-3xl text-ink-heading sm:text-4xl">Drafts</h1>
+        <h2 className="font-display text-3xl text-ink-heading sm:text-4xl">Drafts</h2>
         <p className="mt-1 text-sm text-ink-muted">
           Visits you started but haven&apos;t completed, most recent first.
         </p>

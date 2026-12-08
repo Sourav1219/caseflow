@@ -4,6 +4,7 @@
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
+import { SessionExpiredDialog } from "@/components/auth/session-expired-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -41,10 +42,15 @@ function BookingForm({ slot, onDone }: { slot: SlotChoice; onDone: () => void })
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const book = async (event: FormEvent) => {
+  const book = (event: FormEvent) => {
     event.preventDefault();
+    void send();
+  };
+
+  const send = async () => {
     if (!patient) return setError("Choose a patient first.");
     setBusy(true);
+    setError("");
     try {
       const created = await api.post<Appointment>("/api/appointments/", {
         patient: patient.id,
@@ -59,6 +65,8 @@ function BookingForm({ slot, onDone }: { slot: SlotChoice; onDone: () => void })
       toast.success(`Booked ${created.patient_name}, token ${created.token_number}.`);
       onDone();
     } catch (failure) {
+      // The session ended: the sign-in dialog takes over and books again afterwards (audit L05).
+      if (isApiError(failure) && failure.status === 401) return;
       setError(isApiError(failure) ? (failure.fieldError("start_time") ?? failure.detail) : "Couldn't book.");
     } finally {
       setBusy(false);
@@ -67,6 +75,7 @@ function BookingForm({ slot, onDone }: { slot: SlotChoice; onDone: () => void })
 
   return (
     <>
+      <SessionExpiredDialog onRestored={() => void send()} />
       <DialogHeader>
         <DialogTitle className="font-display text-2xl">Book {hhmm(slot.start)}</DialogTitle>
         <DialogDescription>
@@ -82,6 +91,7 @@ function BookingForm({ slot, onDone }: { slot: SlotChoice; onDone: () => void })
           <Label htmlFor="booking-reason">Reason (optional)</Label>
           <Textarea
             id="booking-reason"
+            maxLength={500}
             rows={2}
             value={reason}
             onChange={(event) => setReason(event.target.value)}

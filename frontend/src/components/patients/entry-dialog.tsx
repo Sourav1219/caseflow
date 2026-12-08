@@ -21,6 +21,8 @@ export interface EntryDialogProps {
   /** Server errors from a save that was rolled back. */
   errors?: FieldErrors;
   message?: string;
+  /** The patient's date of birth: history years and dates can't be before it. */
+  born?: string | null;
   /** Hide fields that don't apply to the current values. */
   visible?: (field: HistoryField, values: Record<string, unknown>) => boolean;
   onClose: () => void;
@@ -34,11 +36,12 @@ export function EntryDialog({
   errors,
   message,
   visible,
+  born,
   onClose,
   onSubmit,
 }: EntryDialogProps) {
   const form = useForm<Record<string, string | boolean>>({
-    resolver: zodResolver(historySchema(fields)) as never,
+    resolver: zodResolver(historySchema(fields, born)) as never,
     defaultValues: initial,
   });
   const values = useWatch({ control: form.control });

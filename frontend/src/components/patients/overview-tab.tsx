@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
+import { usePatientAccess } from "@/lib/patients/access";
 import { formatDate, GENDERS, labelOf, MARITAL_STATUSES } from "@/lib/patients/format";
 import type { Patient, Vitals } from "@/lib/patients/types";
 
@@ -90,6 +91,7 @@ function LastVitals({ patientId }: { patientId: number }) {
 }
 
 export function OverviewTab({ patient }: { patient: Patient }) {
+  const { canSeeMedical } = usePatientAccess();
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <Facts
@@ -115,8 +117,12 @@ export function OverviewTab({ patient }: { patient: Patient }) {
           ["Mobile", patient.emergency_contact_phone ?? ""],
         ]}
       />
-      <LastVitals patientId={patient.id} />
-      <VitalsTrends patientId={patient.id} />
+      {canSeeMedical ? (
+        <>
+          <LastVitals patientId={patient.id} />
+          <VitalsTrends patientId={patient.id} />
+        </>
+      ) : null}
     </div>
   );
 }

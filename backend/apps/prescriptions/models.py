@@ -5,6 +5,7 @@ from django.db import models
 
 from apps.cases.models import Visit
 from apps.core.models import TimeStampedModel
+from apps.core.validators import TEXT_MAX
 
 
 class Drug(TimeStampedModel):
@@ -33,7 +34,7 @@ class Drug(TimeStampedModel):
 
 class Prescription(TimeStampedModel):
     visit = models.OneToOneField(Visit, on_delete=models.CASCADE, related_name="prescription")
-    notes = models.TextField(blank=True)
+    notes = models.TextField(blank=True, max_length=TEXT_MAX)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,

@@ -54,7 +54,7 @@ function Unavailable({ back, text }: { back: string; text: string }) {
         <EmptyTitle>Nothing to compare</EmptyTitle>
         <EmptyDescription>
           {text}{" "}
-          <Link href={back} className="text-clay-text underline-offset-4 hover:underline">
+          <Link href={back} className="text-ochre underline-offset-4 hover:underline">
             Back to the patient
           </Link>
         </EmptyDescription>

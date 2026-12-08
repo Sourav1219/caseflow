@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 
 import { WelcomeSlip, type SlipData } from "./welcome-slip";
 
-function Secret({ label, value }: { label: string; value: string }) {
+export function Secret({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {

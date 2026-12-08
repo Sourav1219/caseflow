@@ -74,9 +74,10 @@ export function stepsDone(visit: VisitDetail, ros: RosData): Set<number> {
   ] as const;
   const done = new Set<number>();
   if (vitals && vitalKeys.some((key) => vitals[key] !== null && vitals[key] !== undefined)) done.add(1);
-  // On a follow-up the carried-over rows exist from the start, so only a change counts.
+  // On a follow-up the carried-over rows exist from the start, so they count once the doctor has
+  // answered them (Same included); Django stamps progress_reviewed_at on that first answer.
   const progressRecorded =
-    visit.follow_up_form && visit.complaint_progress?.some((row) => row.status !== "SAME" || row.note);
+    visit.follow_up_form && Boolean(visit.progress_reviewed_at) && Boolean(visit.complaint_progress?.length);
   if (visit.chief_complaints?.length || progressRecorded) done.add(2);
   if (visit.present_illness) done.add(3);
   if (visit.history_reviewed_at) done.add(4);
@@ -84,6 +85,18 @@ export function stepsDone(visit: VisitDetail, ros: RosData): Set<number> {
   if (visit.examination) done.add(6);
   if (visit.diagnoses?.length) done.add(7);
   return done;
+}
+
+/** The wizard step of each autosave section that can hold input back (autosave `hold`). */
+const HELD_STEP: Record<string, number> = { vitals: 1, chief_complaints: 2, history: 4, prescription: 7 };
+
+/** Input that can't be saved yet, as "missing" items: Complete waits for it (audit VAL-06). */
+export function heldItems(held: Record<string, string>): MissingItem[] {
+  return Object.entries(held).map(([key, message]) => ({
+    section: `held_${key}`,
+    message,
+    step: HELD_STEP[key] ?? 1,
+  }));
 }
 
 export function missingByStep(missing: MissingItem[]): Map<number, string[]> {
@@ -133,6 +146,59 @@ const RULES: Record<string, Rule[]> = {
     { below: 94, tone: "warn", hint: "SpO₂ below 94%." },
   ],
 };
+
+/** Values a person can actually have; Django refuses anything outside them (VITAL_LIMITS in
+ * apps/cases/serializers.py, keep in step). The softer RULES above only flag. */
+export const VITAL_LIMITS: Record<string, { min: number; max: number; unit: string }> = {
+  bp_systolic: { min: 50, max: 300, unit: "mmHg" },
+  bp_diastolic: { min: 20, max: 200, unit: "mmHg" },
+  pulse: { min: 20, max: 250, unit: "/min" },
+  temperature_c: { min: 30, max: 45, unit: "°C" },
+  respiratory_rate: { min: 4, max: 80, unit: "/min" },
+  spo2: { min: 50, max: 100, unit: "%" },
+  weight_kg: { min: 0.5, max: 350, unit: "kg" },
+  height_cm: { min: 30, max: 250, unit: "cm" },
+};
+
+/** Decimal places Django stores for each vital (0 = whole numbers; the Vitals model). A value with
+ * more is refused, never rounded (audit VAL-05: 72.5 used to be saved as 73). */
+export const VITAL_DECIMALS: Record<string, number> = {
+  bp_systolic: 0,
+  bp_diastolic: 0,
+  pulse: 0,
+  temperature_c: 1,
+  respiratory_rate: 0,
+  spo2: 0,
+  weight_kg: 2,
+  height_cm: 1,
+};
+
+export const decimalsMessage = (places: number) =>
+  places === 0 ? "Enter a whole number." : `Use at most ${places} decimal place${places > 1 ? "s" : ""}.`;
+
+/** Why each vital can't be saved, with Django's messages (empty when all can). */
+export function vitalErrors(values: Record<string, string>): Record<string, string> {
+  const errors: Record<string, string> = {};
+  const number = (key: string) => (values[key]?.trim() ? Number(values[key]) : null);
+  for (const [key, { min, max, unit }] of Object.entries(VITAL_LIMITS)) {
+    const value = number(key);
+    if (value === null) continue;
+    const places = values[key].trim().split(".")[1]?.length ?? 0;
+    if (Number.isNaN(value)) errors[key] = "Enter a number.";
+    else if (places > (VITAL_DECIMALS[key] ?? 2)) errors[key] = decimalsMessage(VITAL_DECIMALS[key] ?? 2);
+    else if (key === "temperature_c" && value >= 86 && value <= 113)
+      errors[key] = "This looks like °F. Enter the temperature in °C (e.g. 37.2).";
+    else if (value < min || value > max) errors[key] = `Enter a value from ${min} to ${max} ${unit}.`;
+  }
+  const systolic = number("bp_systolic");
+  const diastolic = number("bp_diastolic");
+  if (!errors.bp_diastolic && systolic !== null && diastolic !== null && systolic <= diastolic)
+    errors.bp_diastolic = "Diastolic must be lower than systolic.";
+  const bmi = computeBmi(values.weight_kg ?? "", values.height_cm ?? "");
+  if (!errors.weight_kg && !errors.height_cm && bmi !== null && (bmi < 8 || bmi > 100))
+    errors.height_cm = `Check the weight and height: they give a BMI of ${bmi}.`;
+  return errors;
+}
 
 export function vitalFlag(field: string, raw: string): Flag {
   const value = Number(raw);

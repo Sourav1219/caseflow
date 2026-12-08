@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 
-import { ProfileDetails } from "@/components/app/profile-details";
+import { ProfilePage } from "@/components/profile/profile-page";
 
 export const metadata: Metadata = { title: "Profile" };
 
-export default function ProfilePage() {
-  return <ProfileDetails />;
+export default function Page() {
+  return <ProfilePage />;
 }

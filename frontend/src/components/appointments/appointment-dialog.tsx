@@ -1,14 +1,18 @@
 "use client";
 
 /** One booking: who, when, status, and the next steps the desk can take (confirm, check in, cancel,
- * no show). Cancelling and "no show" ask once more. */
-import { CalendarCheckIcon, CircleSlashIcon, LogInIcon, XIcon } from "lucide-react";
+ * no show, or reschedule to another free slot before the patient arrives). Cancelling and "no show"
+ * ask once more. */
+import { CalendarCheckIcon, CalendarClockIcon, CircleSlashIcon, LogInIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useAuth } from "@/components/auth/auth-provider";
 import {
   dayLabel,
   hhmm,
@@ -20,8 +24,9 @@ import {
 } from "@/lib/appointments/booking";
 import { usePatientAccess } from "@/lib/patients/access";
 import { clinicToday } from "@/lib/patients/format";
+import { addDays, BOOKING_MAX_DAYS } from "@/lib/validation";
 
-import { useMoveAppointment } from "./use-booking";
+import { useMoveAppointment, useReschedule, useSlots } from "./use-booking";
 
 const ACTIONS: Partial<Record<AppointmentStatus, { label: string; icon: typeof XIcon; confirm?: string }>> = {
   CONFIRMED: { label: "Confirm", icon: CalendarCheckIcon },
@@ -54,8 +59,10 @@ export function AppointmentDialog({
 
 function Details({ appointment, onDone }: { appointment: Appointment; onDone: () => void }) {
   const access = usePatientAccess();
+  const { role } = useAuth();
   const move = useMoveAppointment();
   const [asking, setAsking] = useState<AppointmentStatus | null>(null);
+  const [moving, setMoving] = useState(false);
   const status = appointment.status ?? "REQUESTED";
   const today = clinicToday();
   // The server refuses these on other days too; don't offer them.
@@ -81,7 +88,8 @@ function Details({ appointment, onDone }: { appointment: Appointment; onDone: ()
           ["Doctor", appointment.doctor_name],
           ["Token", appointment.token_number ? String(appointment.token_number) : "Given when confirmed"],
           ["Booked by", SOURCE[appointment.source ?? "PHONE"]],
-          ["Reason", appointment.reason || "–"],
+          // The admin gets no reasons from Django (medical context), so the row isn't shown at all.
+          ...(role === "ADMIN" ? [] : [["Reason", appointment.reason || "–"]]),
         ].map(([label, value]) => (
           <div key={label} className="flex justify-between gap-4 py-2">
             <dt className="text-ink-muted">{label}</dt>
@@ -96,7 +104,9 @@ function Details({ appointment, onDone }: { appointment: Appointment; onDone: ()
         </div>
       </dl>
 
-      {asking ? (
+      {moving ? (
+        <Reschedule appointment={appointment} onCancel={() => setMoving(false)} onDone={onDone} />
+      ) : asking ? (
         <div
           role="alert"
           className="space-y-3 rounded-md bg-status-urgent-bg p-3 text-sm text-status-urgent-text"
@@ -116,6 +126,12 @@ function Details({ appointment, onDone }: { appointment: Appointment; onDone: ()
           <Button asChild size="sm" variant="ghost" className="mr-auto">
             <Link href={access.profile(appointment.patient)}>Open profile</Link>
           </Button>
+          {/* Before arrival only, and walk-ins don't hold a slot (audit L02). */}
+          {(status === "REQUESTED" || status === "CONFIRMED") && appointment.source !== "WALK_IN" ? (
+            <Button size="sm" variant="outline" onClick={() => setMoving(true)}>
+              <CalendarClockIcon /> Reschedule
+            </Button>
+          ) : null}
           {next.map((to) => {
             const action = ACTIONS[to]!;
             const Icon = action.icon;
@@ -134,5 +150,73 @@ function Details({ appointment, onDone }: { appointment: Appointment; onDone: ()
         </div>
       )}
     </>
+  );
+}
+
+/** Pick a day, then one of the doctor's free slots that day; the booking moves there. */
+function Reschedule({
+  appointment,
+  onCancel,
+  onDone,
+}: {
+  appointment: Appointment;
+  onCancel: () => void;
+  onDone: () => void;
+}) {
+  const today = clinicToday();
+  const [date, setDate] = useState(appointment.date < today ? today : appointment.date);
+  const slots = useSlots(appointment.doctor, date);
+  const reschedule = useReschedule();
+  const choices = (slots.data ?? []).filter(
+    (slot) => !(date === appointment.date && slot.start_time === appointment.start_time),
+  );
+
+  return (
+    <div className="space-y-3 rounded-md bg-subtle p-3">
+      <div className="space-y-1.5">
+        <Label htmlFor={`move-date-${appointment.id}`}>New day</Label>
+        <Input
+          id={`move-date-${appointment.id}`}
+          type="date"
+          min={today}
+          max={addDays(today, BOOKING_MAX_DAYS)}
+          value={date}
+          onChange={(event) => setDate(event.target.value || today)}
+        />
+      </div>
+      <div role="group" aria-label="Free times" className="flex flex-wrap gap-1.5">
+        {slots.isPending ? (
+          <p className="text-sm text-ink-muted">Finding free times…</p>
+        ) : choices.length ? (
+          choices.map((slot) => (
+            <Button
+              key={slot.start_time}
+              size="xs"
+              variant="outline"
+              className="font-mono"
+              loading={reschedule.isPending && reschedule.variables?.start_time === slot.start_time}
+              disabled={reschedule.isPending}
+              onClick={() =>
+                reschedule.mutate(
+                  { id: appointment.id, date, start_time: slot.start_time },
+                  { onSuccess: () => onDone() },
+                )
+              }
+            >
+              {hhmm(slot.start_time)}
+            </Button>
+          ))
+        ) : (
+          <p className="text-sm text-ink-muted">
+            No free times with {appointment.doctor_name} on {dayLabel(date, "EEEE d MMM")}.
+          </p>
+        )}
+      </div>
+      <div className="flex justify-end">
+        <Button size="sm" variant="ghost" onClick={onCancel}>
+          Keep the current time
+        </Button>
+      </div>
+    </div>
   );
 }

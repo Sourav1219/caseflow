@@ -32,8 +32,8 @@ export function Hero() {
             className="mt-6 max-w-xl animate-word-in text-lg text-pretty text-ink-body"
             style={{ animationDelay: "0.55s" }}
           >
-            CaseFlow walks a doctor through a structured 12-step history, keeps every visit on one timeline
-            and turns the consultation into a clean PDF prescription.
+            CaseFlow walks a doctor through a structured 8-step history, keeps every visit on one timeline and
+            turns the consultation into a clean PDF prescription.
           </p>
           <div className="mt-8 flex animate-word-in flex-wrap gap-3" style={{ animationDelay: "0.7s" }}>
             <Button asChild size="lg">

@@ -4,9 +4,12 @@
  * Autosave for the case wizard. Every step calls `schedule(key, save)` on each change; the save runs
  * after 1.5 s without further changes for that key (so a step only PATCHes its own section). Saves for
  * the same key run one after another. Failures are kept: network or server errors retry by themselves
- * (every 5 s and when the browser comes back online); a rejected save (4xx) waits for "Retry".
+ * (every 5 s and when the browser comes back online); a rejected save (4xx, 500) waits for "Retry".
  * `flush()` saves everything now (Ctrl+S, step change, Complete). The tab warns before closing while
  * anything is unsaved; in-app links ask first only if a save has failed.
+ * `hold(key, message, draft)`: a step has input Django would refuse, so it isn't sent. It counts as
+ * unsaved, blocks Complete (`held`), and `recall(key)` gives the draft back when the step opens again,
+ * so leaving a step never silently drops what was typed (audit VAL-06). `hold(key, null)` releases it.
  */
 import { CheckIcon, CloudOffIcon, LoaderIcon, RotateCwIcon, TriangleAlertIcon } from "lucide-react";
 import {
@@ -24,12 +27,16 @@ import { isApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 type Saver = () => Promise<void>;
-export type SaveStatus = "idle" | "pending" | "saving" | "saved" | "error" | "offline";
+export type SaveStatus = "idle" | "pending" | "saving" | "saved" | "error" | "offline" | "held";
 
 interface AutosaveApi {
   schedule: (key: string, save: Saver, delay?: number) => void;
   flush: () => Promise<boolean>;
   retry: () => void;
+  hold: (key: string, message: string | null, draft?: unknown) => void;
+  recall: <T>(key: string) => T | undefined;
+  /** Sections with input that can't be saved yet: key -> what to fix. */
+  held: Record<string, string>;
   status: SaveStatus;
   savedAt: Date | null;
   error: string | null;
@@ -40,7 +47,9 @@ const AutosaveContext = createContext<AutosaveApi | null>(null);
 const DEBOUNCE_MS = 1500;
 const RETRY_MS = 5000;
 
-const retriable = (error: unknown) => !isApiError(error) || error.status >= 500;
+// Retry by themselves: no connection, or the server/proxy briefly unavailable. A 500 is a bug that
+// would fail the same way every 5 s forever, so it waits for "Retry" like a refused save.
+const retriable = (error: unknown) => !isApiError(error) || [0, 502, 503, 504].includes(error.status);
 
 export function AutosaveProvider({ children }: { children: ReactNode }) {
   const pending = useRef(new Map<string, { save: Saver; timer: number }>());
@@ -52,18 +61,44 @@ export function AutosaveProvider({ children }: { children: ReactNode }) {
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+  const drafts = useRef(new Map<string, unknown>());
+  const heldMessages = useRef(new Map<string, string>());
+  const [held, setHeld] = useState<Record<string, string>>({});
 
   const refresh = useCallback(() => {
     const anyFailed = failed.current.size > 0;
-    setDirty(pending.current.size > 0 || inFlight.current > 0 || anyFailed);
+    setDirty(pending.current.size > 0 || inFlight.current > 0 || anyFailed || heldMessages.current.size > 0);
     if (inFlight.current > 0) setStatus("saving");
     else if (anyFailed) {
       const first = [...failed.current.values()][0]?.error;
       setError(isApiError(first) ? first.detail : "The server could not be reached.");
       setStatus(typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "error");
     } else if (pending.current.size > 0) setStatus("pending");
-    else setStatus((current) => (current === "idle" ? "idle" : "saved"));
+    else if (heldMessages.current.size > 0) setStatus("held");
+    else setStatus((current) => (current === "idle" || current === "held" ? "idle" : "saved"));
   }, []);
+
+  const hold = useCallback(
+    (key: string, message: string | null, draft?: unknown) => {
+      if (message) drafts.current.set(key, draft);
+      else drafts.current.delete(key);
+      if ((heldMessages.current.get(key) ?? null) !== message) {
+        if (message) heldMessages.current.set(key, message);
+        else heldMessages.current.delete(key);
+        setHeld(Object.fromEntries(heldMessages.current));
+      }
+      // Held input supersedes a save still waiting for the same section (it held older values).
+      if (message) {
+        const queued = pending.current.get(key);
+        if (queued) window.clearTimeout(queued.timer);
+        pending.current.delete(key);
+      }
+      queueMicrotask(refresh);
+    },
+    [refresh],
+  );
+
+  const recall = useCallback(<T,>(key: string) => drafts.current.get(key) as T | undefined, []);
 
   const execute = useCallback(
     (key: string, save: Saver): Promise<void> => {
@@ -177,8 +212,19 @@ export function AutosaveProvider({ children }: { children: ReactNode }) {
   }, [execute]);
 
   const value = useMemo<AutosaveApi>(
-    () => ({ schedule, flush, retry: () => void retryFailed(), status, savedAt, error, dirty }),
-    [schedule, flush, retryFailed, status, savedAt, error, dirty],
+    () => ({
+      schedule,
+      flush,
+      retry: () => void retryFailed(),
+      hold,
+      recall,
+      held,
+      status,
+      savedAt,
+      error,
+      dirty,
+    }),
+    [schedule, flush, retryFailed, hold, recall, held, status, savedAt, error, dirty],
   );
   return <AutosaveContext.Provider value={value}>{children}</AutosaveContext.Provider>;
 }
@@ -220,6 +266,12 @@ export function AutosaveChip({ className }: { className?: string }) {
         <TriangleAlertIcon className="size-3.5" /> Couldn&apos;t save · Retry{" "}
         <RotateCwIcon className="size-3" />
       </button>
+    );
+  if (status === "held")
+    return (
+      <span role="status" className={cn(base, "bg-status-waiting-bg text-status-waiting-text", className)}>
+        <TriangleAlertIcon className="size-3.5" /> Not saved · fix the highlighted fields
+      </span>
     );
   if (status === "pending")
     return (

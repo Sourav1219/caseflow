@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
 
-import { PatientsList } from "@/components/patients/patients-list";
+import { PatientsListRoute } from "@/components/patients/patients-list-route";
 
 export const metadata: Metadata = { title: "Patients" };
 
-export default function DoctorPatientsPage() {
-  return <PatientsList />;
+export default function DoctorPatientsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  return <PatientsListRoute searchParams={searchParams} />;
 }

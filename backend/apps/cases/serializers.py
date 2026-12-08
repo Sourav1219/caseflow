@@ -6,14 +6,19 @@ PATCH semantics (used by autosave):
   per system, so sending {"data": {"respiratory": {...}}} leaves the other systems alone.
 - list sections (chief_complaints, diagnoses, complaint_progress): the sent list replaces the old one.
 """
+import datetime
+from decimal import Decimal
+from collections.abc import Callable
 from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Model
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.core import validators
 from apps.core.permissions import is_clinical
 from apps.patients.models import (
     FamilyHistory,
@@ -33,6 +38,7 @@ from apps.patients.serializers import (
 from apps.prescriptions.serializers import PrescriptionItemSerializer
 
 from . import services
+from .care import scope_patients
 
 from .models import (
     ChiefComplaint,
@@ -46,6 +52,7 @@ from .models import (
     validate_body_map,
     validate_general_findings,
     validate_ros_data,
+    validate_systemic_examination,
 )
 
 BASE_READ_ONLY = ["id", "created_at", "updated_at"]
@@ -58,16 +65,74 @@ def require(attrs: dict[str, Any], *names: str) -> None:
         raise serializers.ValidationError(missing)
 
 
+# Values a person can actually have (the hard limits; the softer "worth a look" flags are RULES in
+# frontend lib/visits/clinical.ts). Mirrored as VITAL_LIMITS there: keep the two in step.
+VITAL_LIMITS: dict[str, tuple[Decimal, Decimal, str]] = {
+    "bp_systolic": (Decimal(50), Decimal(300), "mmHg"),
+    "bp_diastolic": (Decimal(20), Decimal(200), "mmHg"),
+    "pulse": (Decimal(20), Decimal(250), "/min"),
+    "temperature_c": (Decimal(30), Decimal(45), "°C"),
+    "respiratory_rate": (Decimal(4), Decimal(80), "/min"),
+    "spo2": (Decimal(50), Decimal(100), "%"),
+    "weight_kg": (Decimal("0.5"), Decimal(350), "kg"),
+    "height_cm": (Decimal(30), Decimal(250), "cm"),
+}
+BMI_LIMITS = (Decimal(8), Decimal(100))
+
+
+def vital_limit_error(field: str, value: Any) -> str | None:
+    """The message for a value outside VITAL_LIMITS, or None."""
+    low, high, unit = VITAL_LIMITS[field]
+    if low <= Decimal(str(value)) <= high:
+        return None
+    if field == "temperature_c" and Decimal(86) <= Decimal(str(value)) <= Decimal(113):
+        return "This looks like °F. Enter the temperature in °C (e.g. 37.2)."
+    return f"Enter a value from {low} to {high} {unit}."
+
+
+def check_vitals_together(current: Callable[[str], Any]) -> None:
+    """Systolic above diastolic and a possible BMI. `current(name)` gives the value the row will have,
+    so this also runs on the merged row when the wizard sends one changed vital (audit VAL-04)."""
+    systolic, diastolic = current("bp_systolic"), current("bp_diastolic")
+    if systolic is not None and diastolic is not None and systolic <= diastolic:
+        raise serializers.ValidationError({"bp_diastolic": ["Diastolic must be lower than systolic."]})
+    weight, height = current("weight_kg"), current("height_cm")
+    bmi = (Decimal(str(weight)) / (Decimal(str(height)) / 100) ** 2).quantize(Decimal("0.1")) \
+        if weight and height else None
+    if bmi is not None and not BMI_LIMITS[0] <= bmi <= BMI_LIMITS[1]:
+        raise serializers.ValidationError({"height_cm": [f"Check the weight and height: they give a BMI of {bmi}."]})
+
+
 class VitalsSerializer(serializers.ModelSerializer[Vitals]):
-    """BMI is computed on save; recorded_by is the user who saved."""
+    """BMI is computed on save; recorded_by is the user who saved. Each value must be within
+    VITAL_LIMITS, systolic above diastolic, and weight with height must give a possible BMI."""
 
     recorded_by_name = serializers.SerializerMethodField()
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        def current(name: str) -> Any:
+            return attrs[name] if name in attrs else getattr(self.instance, name, None)
+
+        errors = {name: [message] for name in VITAL_LIMITS
+                  if attrs.get(name) is not None and (message := vital_limit_error(name, attrs[name]))}
+        if errors:
+            raise serializers.ValidationError(errors)
+        check_vitals_together(current)
+        return attrs
 
     class Meta:
         model = Vitals
         fields = ["id", "bp_systolic", "bp_diastolic", "pulse", "temperature_c", "respiratory_rate", "spo2",
                   "weight_kg", "height_cm", "bmi", "recorded_by", "recorded_by_name", "created_at", "updated_at"]
         read_only_fields = [*BASE_READ_ONLY, "bmi", "recorded_by"]
+        # The wizard's messages (lib/visits/clinical.ts VITAL_DECIMALS): refused, never rounded.
+        extra_kwargs = {
+            **{name: {"error_messages": {"invalid": "Enter a whole number."}}
+               for name in ("bp_systolic", "bp_diastolic", "pulse", "respiratory_rate", "spo2")},
+            "temperature_c": {"error_messages": {"max_decimal_places": "Use at most 1 decimal place."}},
+            "height_cm": {"error_messages": {"max_decimal_places": "Use at most 1 decimal place."}},
+            "weight_kg": {"error_messages": {"max_decimal_places": "Use at most 2 decimal places."}},
+        }
 
     def get_recorded_by_name(self, vitals: Vitals) -> str | None:
         user = vitals.recorded_by
@@ -82,6 +147,13 @@ class ChiefComplaintSerializer(serializers.ModelSerializer[ChiefComplaint]):
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         require(attrs, "complaint")
+        value, unit = attrs.get("duration_value"), attrs.get("duration_unit")
+        if value is not None and value < 1:
+            raise serializers.ValidationError({"duration_value": ["Enter 1 or more, or leave it empty."]})
+        if value is not None and value > 999:  # as the wizard (complaints-step.tsx durationError)
+            raise serializers.ValidationError({"duration_value": ["Enter 999 or less."]})
+        if value is not None and not unit:
+            raise serializers.ValidationError({"duration_unit": ["Choose days, weeks, months or years."]})
         return attrs
 
 
@@ -127,8 +199,10 @@ class ExaminationSerializer(serializers.ModelSerializer[Examination]):
         return value
 
     def validate_systemic_examination(self, value: Any) -> Any:
-        if not isinstance(value, dict):
-            raise serializers.ValidationError("Must be an object keyed by system.")
+        try:
+            validate_systemic_examination(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
         return value
 
 
@@ -137,6 +211,9 @@ class DiagnosisSerializer(serializers.ModelSerializer[Diagnosis]):
         model = Diagnosis
         fields = ["id", "description", "icd10_code", "kind"]
         read_only_fields = ["id"]
+
+    def validate_icd10_code(self, value: str) -> str:
+        return validators.icd10_code(value)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         require(attrs, "description")
@@ -248,10 +325,11 @@ class VisitDetailSerializer(PrivateNotesMixin, serializers.ModelSerializer[Visit
             "previous_visit", "follow_up_form", "status", "started_at", "completed_at", "investigations_advised", "advice",
             "follow_up_date", "doctor_private_notes", "prescription_id", "prescription_items", "vitals", "chief_complaints",
             "present_illness", "review_of_systems", "examination", "diagnoses", "complaint_progress",
-            "history_snapshot", "history_reviewed_at", "missing_for_completion", "created_at", "updated_at",
+            "history_snapshot", "history_reviewed_at", "progress_reviewed_at", "missing_for_completion", "created_at",
+            "updated_at",
         ]
         read_only_fields = ["doctor", "follow_up_form", "status", "started_at", "completed_at", "history_snapshot",
-                            "history_reviewed_at", "created_at", "updated_at"]
+                            "history_reviewed_at", "progress_reviewed_at", "created_at", "updated_at"]
         extra_kwargs = {"appointment": {"required": False}, "previous_visit": {"required": False}}
 
     def get_doctor_name(self, visit: Visit) -> str:
@@ -290,6 +368,14 @@ class VisitDetailSerializer(PrivateNotesMixin, serializers.ModelSerializer[Visit
                     raise serializers.ValidationError({name: "Can't be changed after the visit is created."})
         patient = attrs.get("patient") or (self.instance.patient if self.instance else None)
         appointment = attrs.get("appointment")
+        request = self.context.get("request")
+        if self.instance is None and request is not None:
+            # Creating a visit must not be a way into someone else's chart: only the doctor's own active
+            # patients (care.py), and only their own bookings.
+            if patient is None or not scope_patients(Patient.objects.active(), request).filter(pk=patient.pk).exists():
+                raise serializers.ValidationError({"patient": "Choose one of your patients."})
+            if appointment is not None and appointment.doctor_id != request.user.pk:
+                raise serializers.ValidationError({"appointment": "Choose one of your own bookings."})
         if self.instance is None and appointment is not None:
             if appointment.patient_id != patient.pk:
                 raise serializers.ValidationError({"appointment": "Appointment belongs to another patient."})
@@ -299,7 +385,20 @@ class VisitDetailSerializer(PrivateNotesMixin, serializers.ModelSerializer[Visit
         previous = attrs.get("previous_visit")
         if previous is not None and previous.patient_id != patient.pk:
             raise serializers.ValidationError({"previous_visit": "Previous visit belongs to another patient."})
-        request = self.context.get("request")
+        if previous is not None and previous.status != Visit.Status.COMPLETED:
+            raise serializers.ValidationError({"previous_visit": "Choose a completed visit."})
+        follow_up = attrs.get("follow_up_date")
+        if follow_up is not None:
+            seen = self.instance.started_at or self.instance.created_at if self.instance else None
+            visit_day = timezone.localdate(seen) if seen else timezone.localdate()
+            if follow_up <= visit_day:
+                raise serializers.ValidationError({"follow_up_date": ["Choose a day after this visit."]})
+            if follow_up > visit_day + datetime.timedelta(days=validators.FOLLOW_UP_MAX_DAYS):
+                raise serializers.ValidationError({"follow_up_date": ["Choose a day within a year of this visit."]})
+        for name, label in (("chief_complaints", "complaints"), ("diagnoses", "diagnoses"),
+                            ("complaint_progress", "progress rows")):
+            if len(attrs.get(name) or []) > validators.LIST_LIMITS[name]:
+                raise serializers.ValidationError({name: [validators.too_many(name, label)]})
         if request is not None and not is_clinical(request):
             attrs.pop("doctor_private_notes", None)
         return attrs
@@ -313,13 +412,20 @@ class VisitDetailSerializer(PrivateNotesMixin, serializers.ModelSerializer[Visit
 
     @transaction.atomic
     def update(self, instance: Visit, validated_data: dict[str, Any]) -> Visit:
+        """Each wizard step saves its own part, and two parts often go out at the same moment (both
+        halves of the plan step, every step on Ctrl+S). The visit row is locked and re-read, and only
+        the fields this request sent are written, so one save never puts back another's old values."""
+        instance = services.lock_visit(instance.pk)
         sections = self.pop_sections(validated_data)
         for name in ("patient", "appointment"):
             validated_data.pop(name, None)
         for key, value in validated_data.items():
             setattr(instance, key, value)
-        instance.save()
-        self.write_sections(instance, sections)
+        if "complaint_progress" in sections and instance.progress_reviewed_at is None:
+            validated_data["progress_reviewed_at"] = timezone.now()  # the doctor answered step 2
+            instance.progress_reviewed_at = validated_data["progress_reviewed_at"]
+        instance.save(update_fields=[*validated_data, "updated_at"])
+        self.write_sections(instance, sections)  # sections are read after the lock, so they are current
         return Visit.objects.get(pk=instance.pk)  # fresh copy: nested caches are stale now
 
     @staticmethod
@@ -340,8 +446,11 @@ class VisitDetailSerializer(PrivateNotesMixin, serializers.ModelSerializer[Visit
                 data = {**data, "data": {**obj.data, **data["data"]}}  # merge per system
             for key, value in data.items():
                 setattr(obj, key, value)
-            if name == "vitals" and request is not None:
-                obj.recorded_by = request.user
+            if name == "vitals":
+                # Only the sent vitals were checked together; check the merged row (under the lock).
+                check_vitals_together(lambda field: getattr(obj, field))
+                if request is not None:
+                    obj.recorded_by = request.user
             obj.save()
         for name, model in LISTS.items():
             if name not in sections:
@@ -509,8 +618,6 @@ class VisitHistorySerializer(serializers.Serializer[Any]):
     @transaction.atomic
     def save_for(self, visit: Visit) -> dict[str, Any]:
         """Write the validated history to the patient and snapshot it on the visit."""
-        from django.utils import timezone
-
         data = self.validated_data
         patient = visit.patient
         if not data.get("unchanged"):

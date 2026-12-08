@@ -16,7 +16,8 @@ from rest_framework.views import APIView
 from apps.audit.mixins import AuditedViewSetMixin, log_action
 from apps.audit.models import AuditLog
 from apps.cases import services as visit_services
-from apps.core.permissions import DOCTOR, RECEPTIONIST, IsStaff, role_access, user_role
+from apps.cases.care import is_doctor
+from apps.core.permissions import ADMIN, DOCTOR, RECEPTIONIST, IsStaff, is_admin, role_access, user_role
 from apps.core.schema import crud_schema
 
 from . import services
@@ -48,7 +49,12 @@ class AppointmentViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Appointment]
     http_method_names = ["get", "post", "put", "patch", "head", "options"]
 
     def get_queryset(self) -> QuerySet[Appointment]:
-        return Appointment.objects.select_related("patient", "doctor", "visit")
+        queryset = Appointment.objects.select_related("patient", "doctor", "visit")
+        if not is_admin(self.request):  # archived patients are hidden from doctors and the front desk
+            queryset = queryset.filter(patient__archived_at__isnull=True)
+        if is_doctor(self.request):  # a doctor's diary is their own; the front desk sees every doctor's
+            queryset = queryset.filter(doctor=self.request.user)
+        return queryset
 
     def get_permissions(self) -> list[BasePermission]:
         if self.action == "walk_in":
@@ -59,6 +65,7 @@ class AppointmentViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Appointment]
         return {"created_by": self.request.user}
 
     def perform_create(self, serializer: BaseSerializer[Any]) -> None:
+        # The serializer checks the slot, and that a doctor books only their own patients in their own diary.
         try:
             with transaction.atomic():
                 super().perform_create(serializer)
@@ -134,10 +141,16 @@ class QueueTodayView(APIView):
     @extend_schema(tags=["Appointments"], summary="Today's queue, grouped by status",
                    parameters=[QueueQuerySerializer], responses={200: QueueSerializer})
     def get(self, request: Request) -> Response:
-        """?doctor= narrows it to one doctor; a doctor without it gets their own queue."""
+        """?doctor= narrows it to one doctor (reception); a doctor always gets their own queue. The admin gets
+        only the counts (the lists come back empty), since the entries carry booking reasons, visits and
+        whether vitals were taken."""
         query = QueueQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
         doctor = query.validated_data.get("doctor")
-        if doctor is None and user_role(request) == DOCTOR:
+        role = user_role(request)
+        if role == DOCTOR:  # never another doctor's queue, whatever ?doctor= says
             doctor = request.user.pk
-        return Response(QueueSerializer(services.todays_queue(doctor)).data)
+        queue = services.todays_queue(doctor)
+        if role == ADMIN:
+            queue.update({group: [] for group in services.QUEUE_GROUPS})
+        return Response(QueueSerializer(queue).data)

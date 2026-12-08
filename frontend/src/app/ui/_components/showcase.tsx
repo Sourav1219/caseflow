@@ -36,7 +36,7 @@ function Section({
   return (
     <section id={id} className="scroll-mt-24 space-y-6">
       <div className="max-w-2xl space-y-2">
-        {eyebrow && <p className="text-sm font-medium text-clay-text">{eyebrow}</p>}
+        {eyebrow && <p className="text-sm font-medium text-ochre">{eyebrow}</p>}
         <h2 className="font-display text-4xl leading-tight text-ink-heading">{title}</h2>
         {description && <p className="text-ink-muted">{description}</p>}
       </div>
@@ -98,7 +98,7 @@ export function Showcase() {
       <main className="mx-auto max-w-7xl space-y-24 px-4 pt-14 pb-24">
         <div className="grid items-end gap-8 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
           <div className="space-y-4">
-            <p className="text-sm font-medium text-clay-text">CaseFlow interface · development reference</p>
+            <p className="text-sm font-medium text-ochre">CaseFlow interface · development reference</p>
             <h1 className="font-display text-6xl leading-[1.02] text-ink-heading md:text-7xl">
               Calm screens for <em>busy</em> clinics.
             </h1>

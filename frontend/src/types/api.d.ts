@@ -4,6 +4,27 @@
  */
 
 export interface paths {
+    "/api/analytics/overview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dashboard analytics for a period
+         * @description Totals, visits per day (new vs follow-up), top complaints and diagnoses, gender, age bands
+         *     and visits per doctor. A fixed number of queries, however much data there is.
+         */
+        get: operations["analytics_overview_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/appointments/": {
         parameters: {
             query?: never;
@@ -170,6 +191,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-logs/summary/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Activity summary for the admin dashboard
+         * @description What is worth a look (deletions, downloads, staff-account and settings changes) and the
+         *     routine folded into counts per hour. Admins only, like the rest of the log.
+         */
+        get: operations["audit_logs_summary_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/change-password/": {
         parameters: {
             query?: never;
@@ -267,7 +309,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Edit your own details (staff)
+         * @description Staff only: a patient's details are kept by the clinic. Refused with a temporary password.
+         */
+        patch: operations["auth_me_partial_update"];
         trace?: never;
     };
     "/api/auth/refresh/": {
@@ -284,6 +330,26 @@ export interface paths {
          * @description Reads the refresh cookie; the old refresh token is blacklisted after rotation.
          */
         post: operations["auth_refresh_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/signup/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a patient account
+         * @description Creates the patient record (new patient ID) and login, then signs them in with cookies.
+         */
+        post: operations["auth_signup_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -316,6 +382,26 @@ export interface paths {
          * @description Admin only.
          */
         patch: operations["clinic_settings_partial_update"];
+        trace?: never;
+    };
+    "/api/clinic-settings/logo/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The clinic logo
+         * @description 404 when no logo is set.
+         */
+        get: operations["clinic_settings_logo_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/doctors/": {
@@ -367,13 +453,13 @@ export interface paths {
         };
         /**
          * List documents
-         * @description Staff only for now (the patient portal arrives in Phase 11).
+         * @description Doctors and receptionists (reports are medical data, so not the admin). Patients use the portal.
          */
         get: operations["documents_list"];
         put?: never;
         /**
          * Create a document
-         * @description Staff only for now (the patient portal arrives in Phase 11).
+         * @description Doctors and receptionists (reports are medical data, so not the admin). Patients use the portal.
          */
         post: operations["documents_create"];
         delete?: never;
@@ -391,25 +477,25 @@ export interface paths {
         };
         /**
          * Get one document
-         * @description Staff only for now (the patient portal arrives in Phase 11).
+         * @description Doctors and receptionists (reports are medical data, so not the admin). Patients use the portal.
          */
         get: operations["documents_retrieve"];
         /**
          * Replace a document
-         * @description Staff only for now (the patient portal arrives in Phase 11).
+         * @description Doctors and receptionists (reports are medical data, so not the admin). Patients use the portal.
          */
         put: operations["documents_update"];
         post?: never;
         /**
          * Delete a document
-         * @description Staff only for now (the patient portal arrives in Phase 11).
+         * @description Doctors and receptionists (reports are medical data, so not the admin). Patients use the portal.
          */
         delete: operations["documents_destroy"];
         options?: never;
         head?: never;
         /**
          * Update part of a document
-         * @description Staff only for now (the patient portal arrives in Phase 11).
+         * @description Doctors and receptionists (reports are medical data, so not the admin). Patients use the portal.
          */
         patch: operations["documents_partial_update"];
         trace?: never;
@@ -539,13 +625,15 @@ export interface paths {
         };
         /**
          * List patients
-         * @description Staff read; receptionists and doctors create/update. No delete (records are kept).
+         * @description Every staff role reads and edits demographics (the admin without medical fields). Only the admin
+         *     archives, restores and deletes; doctors and receptionists never see archived patients.
          */
         get: operations["patients_list"];
         put?: never;
         /**
          * Register a patient (also creates the portal login)
-         * @description Staff read; receptionists and doctors create/update. No delete (records are kept).
+         * @description Every staff role reads and edits demographics (the admin without medical fields). Only the admin
+         *     archives, restores and deletes; doctors and receptionists never see archived patients.
          */
         post: operations["patients_create"];
         delete?: never;
@@ -563,13 +651,13 @@ export interface paths {
         };
         /**
          * List a patient's allergies
-         * @description Receptionists may read allergies (allergy alert); only doctors write.
+         * @description Receptionists may read allergies (allergy alert); only doctors write; never the admin.
          */
         get: operations["patients_allergies_list"];
         put?: never;
         /**
          * Add a allergy
-         * @description Receptionists may read allergies (allergy alert); only doctors write.
+         * @description Receptionists may read allergies (allergy alert); only doctors write; never the admin.
          */
         post: operations["patients_allergies_create"];
         delete?: never;
@@ -587,25 +675,25 @@ export interface paths {
         };
         /**
          * Get one allergy
-         * @description Receptionists may read allergies (allergy alert); only doctors write.
+         * @description Receptionists may read allergies (allergy alert); only doctors write; never the admin.
          */
         get: operations["patients_allergies_retrieve"];
         /**
          * Replace a allergy
-         * @description Receptionists may read allergies (allergy alert); only doctors write.
+         * @description Receptionists may read allergies (allergy alert); only doctors write; never the admin.
          */
         put: operations["patients_allergies_update"];
         post?: never;
         /**
          * Delete a allergy
-         * @description Receptionists may read allergies (allergy alert); only doctors write.
+         * @description Receptionists may read allergies (allergy alert); only doctors write; never the admin.
          */
         delete: operations["patients_allergies_destroy"];
         options?: never;
         head?: never;
         /**
          * Update part of a allergy
-         * @description Receptionists may read allergies (allergy alert); only doctors write.
+         * @description Receptionists may read allergies (allergy alert); only doctors write; never the admin.
          */
         patch: operations["patients_allergies_partial_update"];
         trace?: never;
@@ -927,23 +1015,52 @@ export interface paths {
         };
         /**
          * Get one patient
-         * @description Staff read; receptionists and doctors create/update. No delete (records are kept).
+         * @description Every staff role reads and edits demographics (the admin without medical fields). Only the admin
+         *     archives, restores and deletes; doctors and receptionists never see archived patients.
          */
         get: operations["patients_retrieve"];
         /**
          * Replace a patient
-         * @description Staff read; receptionists and doctors create/update. No delete (records are kept).
+         * @description Every staff role reads and edits demographics (the admin without medical fields). Only the admin
+         *     archives, restores and deletes; doctors and receptionists never see archived patients.
          */
         put: operations["patients_update"];
         post?: never;
-        delete?: never;
+        /**
+         * Delete a patient
+         * @description Only for records without medical data (no visits, no documents), e.g. a duplicate
+         *     registration; their bookings and portal login go too. Otherwise 409: archive instead.
+         */
+        delete: operations["patients_destroy"];
         options?: never;
         head?: never;
         /**
          * Update part of a patient
-         * @description Staff read; receptionists and doctors create/update. No delete (records are kept).
+         * @description Every staff role reads and edits demographics (the admin without medical fields). Only the admin
+         *     archives, restores and deletes; doctors and receptionists never see archived patients.
          */
         patch: operations["patients_partial_update"];
+        trace?: never;
+    };
+    "/api/patients/{id}/archive/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive a patient (admin)
+         * @description Hides the record from doctors and reception, switches off the portal login and cancels
+         *     upcoming bookings. Nothing is deleted; restore brings it back.
+         */
+        post: operations["patients_archive_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/patients/{id}/last-vitals/": {
@@ -955,7 +1072,7 @@ export interface paths {
         };
         /**
          * Latest recorded vitals
-         * @description Receptionists record vitals, so every staff role may read the latest set.
+         * @description Receptionists record vitals, so the care team (not the admin) may read the latest set.
          */
         get: operations["patients_last_vitals_retrieve"];
         put?: never;
@@ -1006,6 +1123,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/patients/{id}/restore/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore an archived patient (admin)
+         * @description The record is visible again and the portal login works (cancelled bookings stay cancelled).
+         */
+        post: operations["patients_restore_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/patients/{id}/visits/": {
         parameters: {
             query?: never;
@@ -1015,7 +1152,7 @@ export interface paths {
         };
         /**
          * The patient's completed visits, newest first
-         * @description Doctors and admins. Compact rows for the timeline (not paginated).
+         * @description Doctors only. Compact rows for the timeline (not paginated).
          */
         get: operations["patients_visits_list"];
         put?: never;
@@ -1077,7 +1214,7 @@ export interface paths {
         };
         /**
          * Vitals over time (BP, pulse, weight, BMI, SpO2)
-         * @description Every staff role. Oldest first, one point per visit that recorded any of these.
+         * @description Doctors and receptionists. Oldest first, one point per visit that recorded any of these.
          */
         get: operations["patients_vitals_history_list"];
         put?: never;
@@ -1486,9 +1623,32 @@ export interface paths {
         };
         /**
          * Today's queue, grouped by status
-         * @description ?doctor= narrows it to one doctor; a doctor without it gets their own queue.
+         * @description ?doctor= narrows it to one doctor (reception); a doctor always gets their own queue. The admin gets
+         *     only the counts (the lists come back empty), since the entries carry booking reasons, visits and
+         *     whether vitals were taken.
          */
         get: operations["queue_today_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/search/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search patients, visits and appointments
+         * @description `visits` is always empty for receptionists and the admin (no clinical notes for them). A doctor
+         *     finds only their own patients, their visits and their own bookings (`cases/care.py`).
+         */
+        get: operations["search_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1506,7 +1666,8 @@ export interface paths {
         };
         /**
          * List staff members
-         * @description Admin only: doctors and receptionists. Deactivate instead of delete.
+         * @description Admin only: doctors and receptionists. Accounts that were used are deactivated, never deleted;
+         *     an account that was never used (e.g. made by mistake) can be deleted.
          */
         get: operations["staff_list"];
         put?: never;
@@ -1530,21 +1691,28 @@ export interface paths {
         };
         /**
          * Get one staff member
-         * @description Admin only: doctors and receptionists. Deactivate instead of delete.
+         * @description Admin only: doctors and receptionists. Accounts that were used are deactivated, never deleted;
+         *     an account that was never used (e.g. made by mistake) can be deleted.
          */
         get: operations["staff_retrieve"];
         /**
          * Replace a staff member
-         * @description Admin only: doctors and receptionists. Deactivate instead of delete.
+         * @description Admin only: doctors and receptionists. Accounts that were used are deactivated, never deleted;
+         *     an account that was never used (e.g. made by mistake) can be deleted.
          */
         put: operations["staff_update"];
         post?: never;
-        delete?: never;
+        /**
+         * Delete a staff member
+         * @description 409 if the account has signed in or has visits/appointments: deactivate it instead.
+         */
+        delete: operations["staff_destroy"];
         options?: never;
         head?: never;
         /**
          * Update part of a staff member
-         * @description Admin only: doctors and receptionists. Deactivate instead of delete.
+         * @description Admin only: doctors and receptionists. Accounts that were used are deactivated, never deleted;
+         *     an account that was never used (e.g. made by mistake) can be deleted.
          */
         patch: operations["staff_partial_update"];
         trace?: never;
@@ -1589,6 +1757,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/staff/{id}/reset-password/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue a new temporary password
+         * @description Shown once; they must choose a new password at their next sign-in. Open sessions end.
+         */
+        post: operations["staff_reset_password_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/verify/{token}/": {
         parameters: {
             query?: never;
@@ -1618,13 +1806,13 @@ export interface paths {
         };
         /**
          * List visits
-         * @description Doctors: full access. Admin: read only. Receptionists: only the vitals action. Patients: none.
+         * @description Doctors: full access. Receptionists: only the vitals action. Admin and patients: none.
          */
         get: operations["visits_list"];
         put?: never;
         /**
          * Create a visit
-         * @description Doctors: full access. Admin: read only. Receptionists: only the vitals action. Patients: none.
+         * @description Doctors: full access. Receptionists: only the vitals action. Admin and patients: none.
          */
         post: operations["visits_create"];
         delete?: never;
@@ -1642,25 +1830,25 @@ export interface paths {
         };
         /**
          * Get one visit
-         * @description Doctors: full access. Admin: read only. Receptionists: only the vitals action. Patients: none.
+         * @description Doctors: full access. Receptionists: only the vitals action. Admin and patients: none.
          */
         get: operations["visits_retrieve"];
         /**
          * Replace a visit
-         * @description Doctors: full access. Admin: read only. Receptionists: only the vitals action. Patients: none.
+         * @description Doctors: full access. Receptionists: only the vitals action. Admin and patients: none.
          */
         put: operations["visits_update"];
         post?: never;
         /**
          * Delete a visit
-         * @description Doctors: full access. Admin: read only. Receptionists: only the vitals action. Patients: none.
+         * @description Doctors: full access. Receptionists: only the vitals action. Admin and patients: none.
          */
         delete: operations["visits_destroy"];
         options?: never;
         head?: never;
         /**
          * Update part of a visit
-         * @description Doctors: full access. Admin: read only. Receptionists: only the vitals action. Patients: none.
+         * @description Doctors: full access. Receptionists: only the vitals action. Admin and patients: none.
          */
         patch: operations["visits_partial_update"];
         trace?: never;
@@ -1797,6 +1985,27 @@ export interface components {
          * @enum {string}
          */
         ActionEnum: "LOGIN" | "LOGOUT" | "VIEW" | "CREATE" | "UPDATE" | "DELETE" | "EXPORT";
+        /** @description Schema of GET /api/audit-logs/summary/ (built by summary.activity_summary). */
+        ActivitySummary: {
+            /** Format: date-time */
+            to: string;
+            hours: number;
+            flagged: components["schemas"]["FlaggedEntry"][];
+            flagged_total: number;
+            routine: components["schemas"]["RoutineHour"][];
+            totals: components["schemas"]["RoutineTotals"];
+            /** Format: date-time */
+            from: string;
+        };
+        AgeBand: {
+            band: string;
+            count: number;
+        };
+        /** @description Distinct patients seen in one age band, by gender. */
+        AgeGender: {
+            band: string;
+            counts: components["schemas"]["GenderCounts"];
+        };
         /**
          * @description * `NEVER` - Never
          *     * `OCCASIONAL` - Occasional
@@ -1860,6 +2069,21 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        AppointmentHit: {
+            readonly id: number;
+            patient: number;
+            patient_name: string;
+            patient_code: string;
+            doctor: number;
+            readonly doctor_name: string;
+            /** Format: date */
+            date: string;
+            /** Format: time */
+            start_time: string;
+            /** @description Assigned automatically when confirmed or checked in. */
+            token_number?: number | null;
+            status?: components["schemas"]["AppointmentStatusEnum"];
+        };
         /**
          * @description end_time defaults to start_time + the clinic's slot length. token_number is assigned by the server.
          *
@@ -1889,13 +2113,20 @@ export interface components {
          * @enum {string}
          */
         AppointmentStatusEnum: "REQUESTED" | "CONFIRMED" | "CHECKED_IN" | "IN_CONSULTATION" | "COMPLETED" | "CANCELLED" | "NO_SHOW";
-        /** @description One audit row with readable user and patient labels. */
+        /**
+         * @description One audit row with readable user and patient labels (the user's name and role, so the page can
+         *     say "Dr. Mehta opened a patient record" rather than "dr_mehta VIEW patients.Patient").
+         */
         AuditLog: {
             readonly id: number;
             /** Format: date-time */
             readonly timestamp: string;
             readonly user: number | null;
             readonly username: string;
+            /** @description The user's full name (their username when they have none); null for system entries. */
+            readonly name: string | null;
+            readonly last_name: string;
+            readonly role: string;
             readonly action: components["schemas"]["ActionEnum"];
             readonly model_name: string;
             readonly object_id: string;
@@ -1945,15 +2176,22 @@ export interface components {
             duration_unit?: components["schemas"]["DurationUnitEnum"] | components["schemas"]["BlankEnum"];
             order?: number;
         };
-        /** @description The single clinic settings row. */
+        ClinicFacts: {
+            /** @description 0 = Monday ... 6 = Sunday */
+            working_days: number[];
+            slot_minutes: number;
+        };
+        /**
+         * @description The single clinic settings row. `logo` is upload-only (multipart; an empty value removes it);
+         *     the image is read from `logo_url`, never from a /media/ address.
+         */
         ClinicSettings: {
             name?: string;
             tagline?: string;
             address?: string;
             phone?: string;
             email?: string;
-            /** Format: uri */
-            logo?: string | null;
+            readonly logo_url: string | null;
             /** @description Weekday numbers, 0 = Monday ... 6 = Sunday. */
             working_days?: unknown;
             /** Format: time */
@@ -1964,7 +2202,10 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
-        /** @description The single clinic settings row. */
+        /**
+         * @description The single clinic settings row. `logo` is upload-only (multipart; an empty value removes it);
+         *     the image is read from `logo_url`, never from a /media/ address.
+         */
         ClinicSettingsRequest: {
             name?: string;
             tagline?: string;
@@ -1972,7 +2213,7 @@ export interface components {
             phone?: string;
             email?: string;
             /** Format: binary */
-            logo?: string;
+            logo?: string | null;
             /** @description Weekday numbers, 0 = Monday ... 6 = Sunday. */
             working_days?: unknown;
             /** Format: time */
@@ -1980,6 +2221,12 @@ export interface components {
             /** Format: time */
             close_time?: string;
             slot_minutes?: number;
+        };
+        /** @description How often a chief complaint and a diagnosis were recorded on the same visit. null = "other". */
+        ComplaintLink: {
+            complaint: string | null;
+            diagnosis: string | null;
+            count: number;
         };
         ComplaintProgress: {
             readonly id: number;
@@ -2006,6 +2253,10 @@ export interface components {
             resolved: string[];
             persisting: components["schemas"]["PersistingComplaint"][];
         };
+        /**
+         * @description Years and dates in the history are real ones: from 1900 (and the patient's birth, when known) up to
+         *     today, the limits the history forms use. The patient comes from the serializer context.
+         */
         ConditionItem: {
             id?: number;
             condition: string;
@@ -2017,6 +2268,10 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        /**
+         * @description Years and dates in the history are real ones: from 1900 (and the patient's birth, when known) up to
+         *     today, the limits the history forms use. The patient comes from the serializer context.
+         */
         ConditionItemRequest: {
             id?: number;
             condition: string;
@@ -2032,6 +2287,16 @@ export interface components {
         ConditionStatusEnum: "ACTIVE" | "RESOLVED";
         CsrfToken: {
             csrfToken: string;
+        };
+        Day: {
+            /** Format: date */
+            date: string;
+            visits: number;
+            /** @description Visits of type NEW (a new problem, not a new patient) */
+            new: number;
+            follow_up: number;
+            /** @description Clinic: patients registered that day. Doctor: patients first seen by this doctor that day */
+            new_patients: number;
         };
         Detail: {
             detail: string;
@@ -2073,8 +2338,6 @@ export interface components {
             qualification: string;
             specialization?: string;
             registration_number: string;
-            /** Format: uri */
-            signature?: string | null;
         };
         /** @description Doctor's professional details (registration number uniqueness is checked by the parent). */
         DoctorProfileRequest: {
@@ -2084,6 +2347,16 @@ export interface components {
             registration_number: string;
             /** Format: binary */
             signature?: string;
+        };
+        DoctorRow: {
+            doctor: number;
+            name: string;
+            visits: number;
+            patients: number;
+            /** Format: double */
+            follow_up_rate: number;
+            /** Format: double */
+            avg_consultation_minutes: number | null;
         };
         /** @description A draft in the doctor's Drafts list: what it's about and how far it got. */
         DraftVisit: {
@@ -2144,6 +2417,7 @@ export interface components {
         };
         Duplicates: {
             matches: components["schemas"]["DuplicateMatch"][];
+            others: string[][];
         };
         /**
          * @description * `HOURS` - Hours
@@ -2224,6 +2498,21 @@ export interface components {
             age_at_onset?: number | null;
             is_deceased?: boolean;
         };
+        /** @description One entry worth a look, with who did it (names only, no contact details). */
+        FlaggedEntry: {
+            id: number;
+            /** Format: date-time */
+            timestamp: string;
+            action: string;
+            model_name: string;
+            details: unknown;
+            patient_code: string | null;
+            user: number | null;
+            username: string | null;
+            name: string | null;
+            last_name: string | null;
+            role: string | null;
+        };
         /**
          * @description * `TABLET` - Tablet
          *     * `CAPSULE` - Capsule
@@ -2235,6 +2524,15 @@ export interface components {
          * @enum {string}
          */
         FormEnum: "TABLET" | "CAPSULE" | "SYRUP" | "INJECTION" | "OINTMENT" | "DROPS" | "OTHER";
+        GenderCount: {
+            gender: string;
+            count: number;
+        };
+        GenderCounts: {
+            MALE: number;
+            FEMALE: number;
+            OTHER: number;
+        };
         /**
          * @description * `MALE` - Male
          *     * `FEMALE` - Female
@@ -2246,6 +2544,10 @@ export interface components {
             status: string;
             db: boolean;
         };
+        /**
+         * @description Years and dates in the history are real ones: from 1900 (and the patient's birth, when known) up to
+         *     today, the limits the history forms use. The patient comes from the serializer context.
+         */
         Immunization: {
             readonly id: number;
             vaccine: string;
@@ -2256,6 +2558,10 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        /**
+         * @description Years and dates in the history are real ones: from 1900 (and the patient's birth, when known) up to
+         *     today, the limits the history forms use. The patient comes from the serializer context.
+         */
         ImmunizationRequest: {
             vaccine: string;
             /** Format: date */
@@ -2283,6 +2589,10 @@ export interface components {
          * @enum {string}
          */
         KindEnum: "PROVISIONAL" | "FINAL";
+        LabelCount: {
+            label: string;
+            count: number;
+        };
         LastVitals: {
             /** Format: date-time */
             recorded_at: string | null;
@@ -2307,17 +2617,28 @@ export interface components {
             readonly id: number;
             /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
             readonly username: string;
+            readonly first_name: string;
+            readonly last_name: string;
             readonly full_name: string;
             /**
              * Email address
              * Format: email
              */
             readonly email: string;
+            readonly phone: string;
             readonly role: components["schemas"]["UserRoleEnum"];
             readonly must_change_password: boolean;
+            /** Format: date-time */
+            readonly date_joined: string;
+            /** Format: date-time */
+            readonly last_login: string | null;
             readonly doctor_profile: components["schemas"]["DoctorProfile"] | null;
             readonly patient_id: string | null;
         };
+        /**
+         * @description Years and dates in the history are real ones: from 1900 (and the patient's birth, when known) up to
+         *     today, the limits the history forms use. The patient comes from the serializer context.
+         */
         Medication: {
             readonly id: number;
             name: string;
@@ -2331,6 +2652,10 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        /**
+         * @description Years and dates in the history are real ones: from 1900 (and the patient's birth, when known) up to
+         *     today, the limits the history forms use. The patient comes from the serializer context.
+         */
         MedicationItem: {
             id?: number;
             name: string;
@@ -2344,6 +2669,10 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        /**
+         * @description Years and dates in the history are real ones: from 1900 (and the patient's birth, when known) up to
+         *     today, the limits the history forms use. The patient comes from the serializer context.
+         */
         MedicationItemRequest: {
             id?: number;
             name: string;
@@ -2353,6 +2682,10 @@ export interface components {
             started_on?: string | null;
             is_current?: boolean;
         };
+        /**
+         * @description Years and dates in the history are real ones: from 1900 (and the patient's birth, when known) up to
+         *     today, the limits the history forms use. The patient comes from the serializer context.
+         */
         MedicationRequest: {
             name: string;
             dose?: string;
@@ -2368,6 +2701,38 @@ export interface components {
         };
         /** @enum {unknown} */
         NullEnum: null;
+        /** @description Schema of GET /api/analytics/overview/. */
+        Overview: {
+            range: {
+                [key: string]: string;
+            };
+            previous_range: {
+                [key: string]: string;
+            };
+            scope: components["schemas"]["ScopeEnum"];
+            totals: components["schemas"]["Totals"];
+            previous: components["schemas"]["PreviousTotals"];
+            per_day: components["schemas"]["Day"][];
+            top_complaints: components["schemas"]["LabelCount"][];
+            top_diagnoses: components["schemas"]["LabelCount"][];
+            previous_top_complaints: components["schemas"]["LabelCount"][];
+            previous_top_diagnoses: components["schemas"]["LabelCount"][];
+            complaint_links: components["schemas"]["ComplaintLink"][];
+            gender: components["schemas"]["GenderCount"][];
+            age_bands: components["schemas"]["AgeBand"][];
+            age_gender: components["schemas"]["AgeGender"][];
+            per_doctor: components["schemas"]["DoctorRow"][];
+            clinic: components["schemas"]["ClinicFacts"];
+        };
+        /**
+         * @description What a doctor may change about their own professional details. The registration number stays
+         *     with the admin.
+         */
+        OwnDoctorProfileRequest: {
+            /** @description e.g. MBBS, MD (General Medicine) */
+            qualification: string;
+            specialization?: string;
+        };
         PaginatedAppointmentList: {
             /** @example 123 */
             count: number;
@@ -2488,6 +2853,10 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["VisitList"][];
         };
+        /**
+         * @description Years and dates in the history are real ones: from 1900 (and the patient's birth, when known) up to
+         *     today, the limits the history forms use. The patient comes from the serializer context.
+         */
         PastMedicalCondition: {
             readonly id: number;
             condition: string;
@@ -2499,6 +2868,10 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        /**
+         * @description Years and dates in the history are real ones: from 1900 (and the patient's birth, when known) up to
+         *     today, the limits the history forms use. The patient comes from the serializer context.
+         */
         PastMedicalConditionRequest: {
             condition: string;
             diagnosed_year?: number | null;
@@ -2529,7 +2902,10 @@ export interface components {
             source?: components["schemas"]["SourceEnum"];
             reason?: string;
         };
-        /** @description The single clinic settings row. */
+        /**
+         * @description The single clinic settings row. `logo` is upload-only (multipart; an empty value removes it);
+         *     the image is read from `logo_url`, never from a /media/ address.
+         */
         PatchedClinicSettingsRequest: {
             name?: string;
             tagline?: string;
@@ -2537,7 +2913,7 @@ export interface components {
             phone?: string;
             email?: string;
             /** Format: binary */
-            logo?: string;
+            logo?: string | null;
             /** @description Weekday numbers, 0 = Monday ... 6 = Sunday. */
             working_days?: unknown;
             /** Format: time */
@@ -2560,11 +2936,19 @@ export interface components {
             age_at_onset?: number | null;
             is_deceased?: boolean;
         };
+        /**
+         * @description Years and dates in the history are real ones: from 1900 (and the patient's birth, when known) up to
+         *     today, the limits the history forms use. The patient comes from the serializer context.
+         */
         PatchedImmunizationRequest: {
             vaccine?: string;
             /** Format: date */
             date_given?: string | null;
         };
+        /**
+         * @description Years and dates in the history are real ones: from 1900 (and the patient's birth, when known) up to
+         *     today, the limits the history forms use. The patient comes from the serializer context.
+         */
         PatchedMedicationRequest: {
             name?: string;
             dose?: string;
@@ -2573,6 +2957,10 @@ export interface components {
             started_on?: string | null;
             is_current?: boolean;
         };
+        /**
+         * @description Years and dates in the history are real ones: from 1900 (and the patient's birth, when known) up to
+         *     today, the limits the history forms use. The patient comes from the serializer context.
+         */
         PatchedPastMedicalConditionRequest: {
             condition?: string;
             diagnosed_year?: number | null;
@@ -2593,7 +2981,8 @@ export interface components {
          *
          *     Creating a patient also creates their portal login; `temp_password` appears in that one
          *     response and is never returned again. Allergies can be recorded while registering; afterwards
-         *     they are managed (by doctors) through /patients/{id}/allergies/.
+         *     they are managed (by doctors) through /patients/{id}/allergies/. The admin's view leaves out
+         *     ADMIN_HIDDEN_FIELDS, and `can_delete` is filled in for the admin only.
          */
         PatchedPatientRequest: {
             first_name?: string;
@@ -2637,6 +3026,18 @@ export interface components {
             name?: string;
             items?: unknown;
         };
+        /**
+         * @description PATCH /api/auth/me/: a staff member's own name, email, phone and (doctors) qualification and
+         *     specialization. Username, role and registration number can't be changed here.
+         */
+        PatchedProfileUpdateRequest: {
+            first_name?: string;
+            last_name?: string;
+            /** Email address */
+            email?: string;
+            phone?: string;
+            doctor_profile?: components["schemas"]["OwnDoctorProfileRequest"];
+        };
         /** @description One per patient; GET returns defaults (id null) until first saved. */
         PatchedSocialHistoryRequest: {
             smoking_status?: components["schemas"]["SmokingStatusEnum"];
@@ -2664,7 +3065,12 @@ export interface components {
             phone?: string;
             role?: components["schemas"]["StaffRoleEnum"];
             doctor_profile?: components["schemas"]["DoctorProfileRequest"] | null;
+            schedules?: components["schemas"]["ScheduleRequest"][];
         };
+        /**
+         * @description Years and dates in the history are real ones: from 1900 (and the patient's birth, when known) up to
+         *     today, the limits the history forms use. The patient comes from the serializer context.
+         */
         PatchedSurgicalHistoryRequest: {
             procedure?: string;
             year?: number | null;
@@ -2691,7 +3097,10 @@ export interface components {
             diagnoses?: components["schemas"]["DiagnosisRequest"][];
             complaint_progress?: components["schemas"]["ComplaintProgressRequest"][];
         };
-        /** @description BMI is computed on save; recorded_by is the user who saved. */
+        /**
+         * @description BMI is computed on save; recorded_by is the user who saved. Each value must be within
+         *     VITAL_LIMITS, systolic above diastolic, and weight with height must give a possible BMI.
+         */
         PatchedVitalsRequest: {
             /** @description mmHg */
             bp_systolic?: number | null;
@@ -2715,7 +3124,8 @@ export interface components {
          *
          *     Creating a patient also creates their portal login; `temp_password` appears in that one
          *     response and is never returned again. Allergies can be recorded while registering; afterwards
-         *     they are managed (by doctors) through /patients/{id}/allergies/.
+         *     they are managed (by doctors) through /patients/{id}/allergies/. The admin's view leaves out
+         *     ADMIN_HIDDEN_FIELDS, and `can_delete` is filled in for the admin only.
          */
         Patient: {
             readonly id: number;
@@ -2747,6 +3157,9 @@ export interface components {
             readonly created_at: string;
             /** Format: date-time */
             readonly updated_at: string;
+            /** Format: date-time */
+            readonly archived_at: string | null;
+            readonly can_delete: boolean | null;
         };
         PatientBrief: {
             id: number;
@@ -2793,6 +3206,9 @@ export interface components {
             readonly created_at: string;
             /** Format: date-time */
             readonly updated_at: string;
+            /** Format: date-time */
+            readonly archived_at: string | null;
+            readonly can_delete: boolean | null;
             readonly temp_password: string;
         };
         /** @description Upload with multipart/form-data. Files are downloaded through `download_url` (permission-checked). */
@@ -2838,13 +3254,16 @@ export interface components {
             readonly has_allergy: boolean;
             /** Format: date-time */
             readonly created_at: string;
+            /** Format: date-time */
+            archived_at?: string | null;
         };
         /**
          * @description Demographics. patient_id is generated by the backend.
          *
          *     Creating a patient also creates their portal login; `temp_password` appears in that one
          *     response and is never returned again. Allergies can be recorded while registering; afterwards
-         *     they are managed (by doctors) through /patients/{id}/allergies/.
+         *     they are managed (by doctors) through /patients/{id}/allergies/. The admin's view leaves out
+         *     ADMIN_HIDDEN_FIELDS, and `can_delete` is filled in for the admin only.
          */
         PatientRequest: {
             first_name: string;
@@ -3127,7 +3546,23 @@ export interface components {
             treatments_tried?: string;
             narrative?: string;
         };
-        /** @description Today's appointments for the queue board. booked = confirmed, not arrived yet. */
+        /** @description The same totals for the period of equal length just before the requested one. */
+        PreviousTotals: {
+            patients: number;
+            new_patients: number;
+            first_time_patients: number;
+            visits: number;
+            /** Format: double */
+            follow_up_rate: number;
+            /** Format: double */
+            no_show_rate: number;
+            /** Format: double */
+            avg_consultation_minutes: number | null;
+        };
+        /**
+         * @description Today's appointments for the queue board. booked = confirmed, not arrived yet. The clinic admin
+         *     gets the counts only: the four lists come back empty (no patient names, reasons or visits).
+         */
         Queue: {
             /** Format: date */
             date: string;
@@ -3140,6 +3575,10 @@ export interface components {
             counts: components["schemas"]["QueueCounts"];
         };
         QueueCounts: {
+            booked: number;
+            waiting: number;
+            in_consultation: number;
+            done: number;
             requested: number;
             no_show: number;
             cancelled: number;
@@ -3200,12 +3639,48 @@ export interface components {
         ReviewOfSystemsRequest: {
             data?: unknown;
         };
+        RoutineHour: {
+            /** Format: date-time */
+            hour: string;
+            /** @description Sign-ins and sign-outs */
+            sessions: number;
+            /** @description Records opened */
+            opened: number;
+            /** @description Everyday changes */
+            changes: number;
+        };
+        RoutineTotals: {
+            people: number;
+            sign_ins: number;
+            opened: number;
+            changes: number;
+        };
+        /** @description One weekly shift (0 = Monday). Several shifts on a day are allowed if they don't overlap. */
         Schedule: {
             weekday: components["schemas"]["WeekdayEnum"];
             /** Format: time */
             start_time: string;
             /** Format: time */
             end_time: string;
+        };
+        /** @description One weekly shift (0 = Monday). Several shifts on a day are allowed if they don't overlap. */
+        ScheduleRequest: {
+            weekday: components["schemas"]["WeekdayEnum"];
+            /** Format: time */
+            start_time: string;
+            /** Format: time */
+            end_time: string;
+        };
+        /**
+         * @description * `clinic` - clinic
+         *     * `doctor` - doctor
+         * @enum {string}
+         */
+        ScopeEnum: "clinic" | "doctor";
+        SearchResult: {
+            patients: components["schemas"]["PatientList"][];
+            visits: components["schemas"]["VisitHit"][];
+            appointments: components["schemas"]["AppointmentHit"][];
         };
         /**
          * @description * `MILD` - Mild
@@ -3214,6 +3689,19 @@ export interface components {
          * @enum {string}
          */
         SeverityEnum: "MILD" | "MODERATE" | "SEVERE";
+        /** @description POST /api/auth/signup/: the patient's details, an email and a password. */
+        SignupRequest: {
+            first_name: string;
+            /** @default  */
+            last_name: string;
+            /** Format: date */
+            date_of_birth: string;
+            gender: components["schemas"]["GenderEnum"];
+            phone: string;
+            email?: string;
+            password?: string;
+            accept_terms: boolean;
+        };
         Slot: {
             /** Format: time */
             start_time: string;
@@ -3272,7 +3760,7 @@ export interface components {
             readonly id: number;
             /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
             username: string;
-            first_name?: string;
+            first_name: string;
             last_name?: string;
             readonly full_name: string;
             /** Email address */
@@ -3286,17 +3774,20 @@ export interface components {
             readonly is_active: boolean;
             readonly must_change_password: boolean;
             doctor_profile?: components["schemas"]["DoctorProfile"] | null;
+            schedules?: components["schemas"]["Schedule"][];
             /** Format: date-time */
             readonly date_joined: string;
             /** Format: date-time */
             readonly last_login: string | null;
+            /** @description True only for accounts that were never used; the rest can be deactivated instead. */
+            readonly can_delete: boolean;
         };
         /** @description Schema-only: the create response also carries the one-time temporary password. */
         StaffCreated: {
             readonly id: number;
             /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
             username: string;
-            first_name?: string;
+            first_name: string;
             last_name?: string;
             readonly full_name: string;
             /** Email address */
@@ -3310,11 +3801,18 @@ export interface components {
             readonly is_active: boolean;
             readonly must_change_password: boolean;
             doctor_profile?: components["schemas"]["DoctorProfile"] | null;
+            schedules?: components["schemas"]["Schedule"][];
             /** Format: date-time */
             readonly date_joined: string;
             /** Format: date-time */
             readonly last_login: string | null;
+            /** @description True only for accounts that were never used; the rest can be deactivated instead. */
+            readonly can_delete: boolean;
             readonly temporary_password: string;
+        };
+        StaffPasswordReset: {
+            username: string;
+            temporary_password: string;
         };
         /**
          * @description Admin management of doctor and receptionist accounts.
@@ -3324,13 +3822,14 @@ export interface components {
         StaffRequest: {
             /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
             username: string;
-            first_name?: string;
+            first_name: string;
             last_name?: string;
             /** Email address */
             email?: string;
             phone?: string;
             role: components["schemas"]["StaffRoleEnum"];
             doctor_profile?: components["schemas"]["DoctorProfileRequest"] | null;
+            schedules?: components["schemas"]["ScheduleRequest"][];
         };
         /**
          * @description * `DOCTOR` - Doctor
@@ -3338,6 +3837,10 @@ export interface components {
          * @enum {string}
          */
         StaffRoleEnum: "DOCTOR" | "RECEPTIONIST";
+        /**
+         * @description Years and dates in the history are real ones: from 1900 (and the patient's birth, when known) up to
+         *     today, the limits the history forms use. The patient comes from the serializer context.
+         */
         SurgeryItem: {
             id?: number;
             procedure: string;
@@ -3349,6 +3852,10 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        /**
+         * @description Years and dates in the history are real ones: from 1900 (and the patient's birth, when known) up to
+         *     today, the limits the history forms use. The patient comes from the serializer context.
+         */
         SurgeryItemRequest: {
             id?: number;
             procedure: string;
@@ -3356,6 +3863,10 @@ export interface components {
             hospital?: string;
             notes?: string;
         };
+        /**
+         * @description Years and dates in the history are real ones: from 1900 (and the patient's birth, when known) up to
+         *     today, the limits the history forms use. The patient comes from the serializer context.
+         */
         SurgicalHistory: {
             readonly id: number;
             procedure: string;
@@ -3367,6 +3878,10 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        /**
+         * @description Years and dates in the history are real ones: from 1900 (and the patient's birth, when known) up to
+         *     today, the limits the history forms use. The patient comes from the serializer context.
+         */
         SurgicalHistoryRequest: {
             procedure: string;
             year?: number | null;
@@ -3380,6 +3895,34 @@ export interface components {
          * @enum {string}
          */
         TimingEnum: "BEFORE_FOOD" | "AFTER_FOOD" | "ANY";
+        Totals: {
+            /** @description Distinct patients seen in the period */
+            patients: number;
+            /** @description Clinic: registered in the period. Doctor: first seen by this doctor in the period */
+            new_patients: number;
+            /** @description Patients seen with no completed visit before the period (with this doctor, for a doctor) */
+            first_time_patients: number;
+            /** @description Completed visits */
+            visits: number;
+            /**
+             * Format: double
+             * @description 0-1, share of visits that were follow-ups
+             */
+            follow_up_rate: number;
+            /**
+             * Format: double
+             * @description 0-1, no-shows / (no-shows + completed appointments)
+             */
+            no_show_rate: number;
+            /**
+             * Format: double
+             * @description started_at → completed_at
+             */
+            avg_consultation_minutes: number | null;
+            visits_today: number;
+            /** @description Clinic scope only */
+            active_staff: number | null;
+        };
         TransitionRequest: {
             to: components["schemas"]["AppointmentStatusEnum"];
         };
@@ -3452,6 +3995,8 @@ export interface components {
             readonly history_snapshot: unknown;
             /** Format: date-time */
             readonly history_reviewed_at: string | null;
+            /** Format: date-time */
+            readonly progress_reviewed_at: string | null;
             readonly missing_for_completion: components["schemas"]["MissingItem"][];
             /** Format: date-time */
             readonly created_at: string;
@@ -3515,6 +4060,17 @@ export interface components {
             medications?: components["schemas"]["MedicationItemRequest"][];
             social_history?: components["schemas"]["SocialHistoryRequest"] | null;
             unchanged?: boolean;
+        };
+        /** @description A completed visit found by its diagnosis. */
+        VisitHit: {
+            readonly id: number;
+            patient: number;
+            patient_name: string;
+            patient_code: string;
+            readonly doctor_name: string;
+            /** Format: date-time */
+            completed_at?: string | null;
+            readonly diagnoses: string[];
         };
         /** @description Compact rows for visit lists and patient timelines. */
         VisitList: {
@@ -3587,7 +4143,10 @@ export interface components {
             delta: number | null;
             trend: (components["schemas"]["TrendEnum"] | components["schemas"]["NullEnum"]) | null;
         };
-        /** @description BMI is computed on save; recorded_by is the user who saved. */
+        /**
+         * @description BMI is computed on save; recorded_by is the user who saved. Each value must be within
+         *     VITAL_LIMITS, systolic above diastolic, and weight with height must give a possible BMI.
+         */
         Vitals: {
             readonly id: number;
             /** @description mmHg */
@@ -3628,7 +4187,10 @@ export interface components {
             bmi: number | null;
             spo2: number | null;
         };
-        /** @description BMI is computed on save; recorded_by is the user who saved. */
+        /**
+         * @description BMI is computed on save; recorded_by is the user who saved. Each value must be within
+         *     VITAL_LIMITS, systolic above diastolic, and weight with height must give a possible BMI.
+         */
         VitalsRequest: {
             /** @description mmHg */
             bp_systolic?: number | null;
@@ -3673,6 +4235,30 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    analytics_overview_retrieve: {
+        parameters: {
+            query?: {
+                /** @description YYYY-MM-DD, default 29 days before 'to' */
+                from?: string;
+                /** @description YYYY-MM-DD, default today (clinic time) */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
+                };
+            };
+        };
+    };
     appointments_list: {
         parameters: {
             query?: {
@@ -3931,6 +4517,8 @@ export interface operations {
                 action?: "CREATE" | "DELETE" | "EXPORT" | "LOGIN" | "LOGOUT" | "UPDATE" | "VIEW";
                 date_after?: string;
                 date_before?: string;
+                /** @description Only entries worth a look */
+                flagged?: string;
                 model_name?: string;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -3939,9 +4527,11 @@ export interface operations {
                 /** @description Number of results to return per page. */
                 page_size?: number;
                 patient?: number;
+                patient_code?: string;
                 /** @description A search term. */
                 search?: string;
                 user?: number;
+                username?: string;
             };
             header?: never;
             path?: never;
@@ -3977,6 +4567,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditLog"];
+                };
+            };
+        };
+    };
+    audit_logs_summary_retrieve: {
+        parameters: {
+            query?: {
+                /** @description How far back, 1-168 (default 24) */
+                hours?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivitySummary"];
                 };
             };
         };
@@ -4120,6 +4732,47 @@ export interface operations {
             };
         };
     };
+    auth_me_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedProfileUpdateRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedProfileUpdateRequest"];
+                "multipart/form-data": components["schemas"]["PatchedProfileUpdateRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     auth_refresh_create: {
         parameters: {
             query?: never;
@@ -4138,6 +4791,47 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    auth_signup_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignupRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["SignupRequest"];
+                "multipart/form-data": components["schemas"]["SignupRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4212,6 +4906,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClinicSettings"];
+                };
+            };
+        };
+    };
+    clinic_settings_logo_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
                 };
             };
         };
@@ -4653,6 +5366,14 @@ export interface operations {
                     "application/json": components["schemas"]["Health"];
                 };
             };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
         };
     };
     patients_list: {
@@ -4660,18 +5381,7 @@ export interface operations {
             query?: {
                 age_max?: unknown;
                 age_min?: unknown;
-                /**
-                 * @description * `A+` - A+
-                 *     * `A-` - A-
-                 *     * `B+` - B+
-                 *     * `B-` - B-
-                 *     * `AB+` - AB+
-                 *     * `AB-` - AB-
-                 *     * `O+` - O+
-                 *     * `O-` - O-
-                 *     * `UNKNOWN` - Unknown
-                 */
-                blood_group?: "A+" | "A-" | "AB+" | "AB-" | "B+" | "B-" | "O+" | "O-" | "UNKNOWN";
+                blood_group?: unknown;
                 city?: string;
                 created_after?: string;
                 created_before?: string;
@@ -5801,6 +6511,35 @@ export interface operations {
             };
         };
     };
+    patients_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this patient. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     patients_partial_update: {
         parameters: {
             query?: never;
@@ -5825,6 +6564,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Patient"];
+                };
+            };
+        };
+    };
+    patients_archive_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this patient. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Patient"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -5891,6 +6660,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortalLogin"];
+                };
+            };
+        };
+    };
+    patients_restore_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this patient. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Patient"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };
@@ -6745,6 +7544,28 @@ export interface operations {
             };
         };
     };
+    search_retrieve: {
+        parameters: {
+            query: {
+                /** @description At least 2 characters */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResult"];
+                };
+            };
+        };
+    };
     staff_list: {
         parameters: {
             query?: {
@@ -6864,6 +7685,35 @@ export interface operations {
             };
         };
     };
+    staff_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this user. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     staff_partial_update: {
         parameters: {
             query?: never;
@@ -6932,6 +7782,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Staff"];
+                };
+            };
+        };
+    };
+    staff_reset_password_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this user. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffPasswordReset"];
                 };
             };
         };

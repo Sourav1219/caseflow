@@ -1,5 +1,7 @@
 """Clinic settings endpoint: any logged-in user reads, admin writes."""
+from django.http import FileResponse
 from drf_spectacular.utils import extend_schema
+from rest_framework import exceptions
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import SAFE_METHODS, BasePermission, IsAuthenticated
 from rest_framework.request import Request
@@ -42,8 +44,28 @@ class ClinicSettingsView(APIView):
 
     def save(self, request: Request, partial: bool) -> Response:
         settings = ClinicSettings.load()
+        old_logo = settings.logo.name if settings.logo else ""
         serializer = ClinicSettingsSerializer(settings, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        if old_logo and "logo" in serializer.validated_data and settings.logo.name != old_logo:
+            settings.logo.storage.delete(old_logo)  # replaced or removed: don't keep the old file
         log_action(request, AuditLog.Action.UPDATE, instance=settings, details={"fields": sorted(serializer.validated_data)})
         return Response(serializer.data)
+
+
+@extend_schema(tags=["Clinic"])
+class ClinicLogoView(APIView):
+    """The clinic logo image, for anyone signed in (letterhead preview, settings page)."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(summary="The clinic logo", responses={(200, "image/*"): bytes})
+    def get(self, request: Request) -> FileResponse:
+        """404 when no logo is set."""
+        logo = ClinicSettings.load().logo
+        if not logo or not logo.storage.exists(logo.name):
+            raise exceptions.NotFound("No logo has been uploaded.")
+        response = FileResponse(logo.open("rb"))
+        response["Cache-Control"] = "private, max-age=86400"
+        return response

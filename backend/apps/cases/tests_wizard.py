@@ -19,6 +19,9 @@ class StartVisitTests(APITestBase):
 
     def test_start_creates_a_draft_once_then_returns_it(self) -> None:
         self.auth(self.doctor2)
+        # Not their patient yet: no booking, visit or registration with Dr 2 (cases/care.py).
+        self.assertEqual(self.start().status_code, status.HTTP_404_NOT_FOUND)
+        self.book(doctor=self.doctor2)
         first = self.start()
         self.assertEqual(first.status_code, status.HTTP_201_CREATED, first.data)
         self.assertEqual(first.data["status"], "DRAFT")
@@ -154,7 +157,8 @@ class HistoryStepTests(APITestBase):
 
     def test_next_visit_sees_the_saved_history(self) -> None:
         self.client.put(self.url, {"medications": [{"name": "Metformin"}]}, format="json")
-        later = Visit.objects.create(patient=self.patient, doctor=self.doctor2)
+        Visit.objects.filter(pk=self.visit.pk).update(status=Visit.Status.COMPLETED)
+        later = Visit.objects.create(patient=self.patient, doctor=self.doctor)
         response = self.client.get(reverse("visit-history", args=[later.pk]))
         self.assertEqual([m["name"] for m in response.data["medications"]], ["Metformin"])
         self.assertIsNone(response.data["reviewed_at"])

@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useMounted } from "@/hooks/use-mounted";
 import { cn } from "@/lib/utils";
+import { TEXT_MAX } from "@/lib/validation";
 
 interface RecognitionResult {
   readonly isFinal: boolean;
@@ -102,7 +103,7 @@ export function DictationTextarea({ value, onValueChange, className, ...props }:
     if (!phrase) return;
     const current = valueRef.current;
     const joiner = current && !/\s$/.test(current) ? " " : "";
-    onValueChange(`${current}${joiner}${phrase}`);
+    onValueChange(`${current}${joiner}${phrase}`.slice(0, props.maxLength ?? TEXT_MAX)); // as typing would
   });
   const interimId = useId();
 

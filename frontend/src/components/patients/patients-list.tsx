@@ -1,33 +1,29 @@
 "use client";
 
 /**
- * Patients table. Searching, filtering, sorting and paging all happen on the server; TanStack Table
- * holds the sort and page state and renders the rows. Used by reception, doctors and (read-only)
- * admins.
+ * Patients, find first. A search field that finds as you type (name, patient ID or phone, on the
+ * server); results are rows with the matching part highlighted, and the arrow keys plus Enter open
+ * one without leaving the field. With nothing typed: the latest registrations as quick links, then
+ * the whole register with its filters, sort and pages. Rows show what the role may see: reception
+ * and doctors get the last visit and an allergy marker (icon and word); the admin gets the
+ * registration date and the Active / Archived switch, never medical data. Used by reception, doctors
+ * and admins. Design record: docs/design/README.md ("Patients list", option C).
  */
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { formatDistanceToNowStrict } from "date-fns";
 import {
-  createColumnHelper,
-  rowPaginationFeature,
-  rowSortingFeature,
-  tableFeatures,
-  useTable,
-  type PaginationState,
-  type SortingState,
-} from "@tanstack/react-table";
-import {
-  ArrowDownIcon,
-  ArrowUpDownIcon,
-  ArrowUpIcon,
+  CornerDownLeftIcon,
   SearchIcon,
+  TriangleAlertIcon,
   UserPlusIcon,
   UsersIcon,
   XIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -40,7 +36,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useDebounced } from "@/hooks/use-debounced";
 import { api, type ApiError } from "@/lib/api";
 import { usePatientAccess } from "@/lib/patients/access";
@@ -53,68 +48,31 @@ import { PatientAvatar } from "./patient-avatar";
 const PAGE_SIZE = 20;
 const ALL = "all";
 
-/** Column id → the API's ordering field. `flip` for age: oldest first means earliest birth date. */
-const ORDERING: Record<string, { field: string; flip?: boolean }> = {
-  name: { field: "first_name" },
-  patient_id: { field: "patient_id" },
-  age: { field: "date_of_birth", flip: true },
-  last_visit: { field: "last_visit" },
-};
+/** Sort choices → the API's ordering. Last visit is for roles that may see visits. */
+const SORTS = [
+  { value: "-created_at", label: "Newest first" },
+  { value: "created_at", label: "Oldest first" },
+  { value: "first_name", label: "Name, A to Z" },
+  { value: "-first_name", label: "Name, Z to A" },
+  { value: "-date_of_birth", label: "Youngest first" },
+  { value: "date_of_birth", label: "Oldest patient first" },
+  { value: "-last_visit", label: "Seen most recently", medical: true },
+] as const;
 
-const features = tableFeatures({ rowSortingFeature, rowPaginationFeature });
-const column = createColumnHelper<typeof features, PatientRow>();
-const NO_ROWS: PatientRow[] = [];
-
-const columns = column.columns([
-  column.accessor("full_name", {
-    id: "name",
-    header: "Name",
-    enableSorting: true,
-    cell: ({ row }) => (
-      <span className="flex items-center gap-3">
-        <PatientAvatar name={row.original.full_name} photoUrl={row.original.photo_url} />
-        <span className="font-medium text-ink-heading">{row.original.full_name}</span>
-      </span>
-    ),
-  }),
-  column.accessor("patient_id", {
-    header: "Patient ID",
-    cell: ({ getValue }) => <span className="font-mono text-xs">{getValue()}</span>,
-  }),
-  column.accessor("age", {
-    header: "Age / gender",
-    cell: ({ row }) => `${row.original.age} · ${labelOf(GENDERS, row.original.gender)}`,
-  }),
-  column.accessor("phone", {
-    header: "Phone",
-    enableSorting: false,
-    cell: ({ getValue }) => <span className="font-mono text-xs">{getValue()}</span>,
-  }),
-  column.accessor("last_visit", {
-    header: "Last visit",
-    cell: ({ getValue }) => formatDate(getValue()) || <span className="text-ink-muted">Not yet</span>,
-  }),
-  column.accessor("has_allergy", {
-    id: "allergy",
-    header: "Allergy",
-    enableSorting: false,
-    cell: ({ getValue }) =>
-      getValue() ? (
-        <span className="inline-flex items-center" title="Has recorded allergies">
-          <span aria-hidden className="size-2.5 rounded-full bg-clay" />
-          <span className="sr-only">Has recorded allergies</span>
-        </span>
-      ) : (
-        <span className="sr-only">No known allergies</span>
-      ),
-  }),
-]);
-
-const HIDE_ON_SMALL: Record<string, string> = {
-  phone: "hidden lg:table-cell",
-  last_visit: "hidden md:table-cell",
-  age: "hidden sm:table-cell",
-};
+/** The first match of `term` in `text`, marked. */
+function Highlight({ text, term }: { text: string; term: string }) {
+  const at = term ? text.toLowerCase().indexOf(term.toLowerCase()) : -1;
+  if (at < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, at)}
+      <mark className="rounded-[3px] bg-accent-soft px-0.5 text-accent-text">
+        {text.slice(at, at + term.length)}
+      </mark>
+      {text.slice(at + term.length)}
+    </>
+  );
+}
 
 function FilterSelect({
   label,
@@ -144,70 +102,85 @@ function FilterSelect({
   );
 }
 
-export function PatientsList() {
+/** `initialSearch` comes from ?q= (the command menu's "See all patients matching …"). */
+export function PatientsList({ initialSearch = "" }: { initialSearch?: string }) {
   const access = usePatientAccess();
   const router = useRouter();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   const [gender, setGender] = useState("");
   const [bloodGroup, setBloodGroup] = useState("");
   const [ageMin, setAgeMin] = useState("");
   const [ageMax, setAgeMax] = useState("");
-  const [sorting, setSorting] = useState<SortingState>([]);
-  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: PAGE_SIZE });
+  const [archived, setArchived] = useState(false); // the admin's switch: active records or the archive
+  // A to Z by default: the newest registrations are already the quick links above.
+  const [ordering, setOrdering] = useState<string>("first_name");
+  const [page, setPage] = useState(1);
+  const [cursor, setCursor] = useState(0);
   const typed = useDebounced({ search: search.trim(), ageMin, ageMax }, 300);
+  const term = typed.search;
 
-  const firstPage = () => setPagination((value) => ({ ...value, pageIndex: 0 }));
   const filter = (set: (value: string) => void) => (value: string) => {
     set(value);
-    firstPage();
+    setPage(1);
+    setCursor(0);
   };
 
-  const sort = sorting[0];
-  const order = sort ? ORDERING[sort.id] : undefined;
-  const descending = sort ? sort.desc !== Boolean(order?.flip) : false;
   const params = {
-    search: typed.search,
+    search: term,
     gender,
     blood_group: bloodGroup,
+    archived: archived ? "true" : undefined,
     age_min: typed.ageMin,
     age_max: typed.ageMax,
-    ordering: order ? `${descending ? "-" : ""}${order.field}` : undefined,
-    page: pagination.pageIndex + 1,
-    page_size: pagination.pageSize,
+    ordering,
+    page,
+    page_size: PAGE_SIZE,
   };
-
   const query = useQuery<Paginated<PatientRow>, ApiError>({
     queryKey: ["patients", params],
     queryFn: ({ signal }) => api.get<Paginated<PatientRow>>("/api/patients/", { params, signal }),
     placeholderData: keepPreviousData,
   });
-
-  const total = query.data?.count ?? 0;
-  const pages = Math.max(1, Math.ceil(total / pagination.pageSize));
-  const table = useTable({
-    features,
-    columns,
-    data: query.data?.results ?? NO_ROWS,
-    manualSorting: true,
-    manualPagination: true,
-    rowCount: total,
-    enableMultiSort: false,
-    state: { sorting, pagination },
-    onSortingChange: (updater) => {
-      setSorting(updater);
-      firstPage();
-    },
-    onPaginationChange: setPagination,
+  // The latest registrations, shown as quick links while nothing is typed.
+  const latest = useQuery<Paginated<PatientRow>, ApiError>({
+    queryKey: ["patients", "latest"],
+    queryFn: ({ signal }) =>
+      api.get<Paginated<PatientRow>>("/api/patients/", {
+        params: { ordering: "-created_at", page_size: 6 },
+        signal,
+      }),
   });
 
-  const filtered = Boolean(search || gender || bloodGroup || ageMin || ageMax);
+  const rows = query.data?.results ?? [];
+  const total = query.data?.count ?? 0;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const searching = Boolean(term);
+  const filtered = Boolean(gender || bloodGroup || ageMin || ageMax);
   const clear = () => {
     setSearch("");
     setGender("");
     setBloodGroup("");
     setAgeMin("");
     setAgeMax("");
-    firstPage();
+    setPage(1);
+    setCursor(0);
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (!rows.length) return;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setCursor((current) => Math.min(current + 1, rows.length - 1));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setCursor((current) => Math.max(current - 1, 0));
+    } else if (event.key === "Enter" && searching && rows[cursor]) {
+      event.preventDefault();
+      router.push(access.profile(rows[cursor].id));
+    } else if (event.key === "Escape" && search) {
+      setSearch("");
+      setCursor(0);
+    }
   };
 
   const ageInput = (label: string, value: string, set: (value: string) => void) => (
@@ -225,22 +198,36 @@ export function PatientsList() {
   );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-56 flex-1">
+        <label className="relative min-w-56 flex-1">
+          <span className="sr-only">Find a patient by name, patient ID or phone</span>
           <SearchIcon
             aria-hidden
-            className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-muted"
+            className="absolute top-1/2 left-4 size-4 -translate-y-1/2 text-ink-muted"
           />
-          <Input
-            type="search"
-            aria-label="Search by patient ID, name or phone"
-            placeholder="Search ID, name or phone"
+          <input
+            type="text"
+            role="searchbox"
             value={search}
             onChange={(event) => filter(setSearch)(event.target.value)}
-            className="pl-10"
+            onKeyDown={onKeyDown}
+            placeholder="Find a patient: name, ID or phone"
+            aria-controls="patients-results"
+            autoComplete="off"
+            className="h-11 w-full rounded-pill border border-line-strong bg-subtle pr-11 pl-11 text-base text-ink-heading outline-none placeholder:text-ink-muted focus-visible:shadow-[var(--focus-ring)]"
           />
-        </div>
+          {search ? (
+            <button
+              type="button"
+              aria-label="Clear the search"
+              onClick={() => filter(setSearch)("")}
+              className="absolute top-1/2 right-2 grid size-7 -translate-y-1/2 place-items-center rounded-pill text-ink-muted transition-colors hover:bg-line-soft hover:text-ink-heading"
+            >
+              <XIcon aria-hidden className="size-4" />
+            </button>
+          ) : null}
+        </label>
         {access.canRegister ? (
           <Button asChild>
             <Link href={access.newPatient}>
@@ -250,171 +237,244 @@ export function PatientsList() {
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filters">
-        <FilterSelect label="Gender" value={gender} onChange={filter(setGender)} options={GENDERS} />
-        <FilterSelect
-          label="Blood group"
-          value={bloodGroup}
-          onChange={filter(setBloodGroup)}
-          options={BLOOD_GROUPS}
-        />
-        {ageInput("Min age", ageMin, setAgeMin)}
-        {ageInput("Max age", ageMax, setAgeMax)}
-        {filtered ? (
-          <Button variant="ghost" size="sm" onClick={clear}>
-            <XIcon /> Clear
-          </Button>
-        ) : null}
-      </div>
-
-      {query.isError ? (
-        <Empty className="rounded-lg border border-line bg-card">
-          <EmptyHeader>
-            <EmptyTitle>Couldn&apos;t load patients</EmptyTitle>
-            <EmptyDescription>{query.error.detail ?? "Check your connection."}</EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button variant="outline" onClick={() => void query.refetch()}>
-              Try again
-            </Button>
-          </EmptyContent>
-        </Empty>
-      ) : !query.isPending && total === 0 ? (
-        <Empty className="rounded-lg border border-line bg-card py-14">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <UsersIcon aria-hidden />
-            </EmptyMedia>
-            <EmptyTitle>{filtered ? "No patients match" : "No patients yet"}</EmptyTitle>
-            <EmptyDescription>
-              {filtered
-                ? "Try a different name, ID or phone number, or clear the filters."
-                : "Registered patients will appear here."}
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            {filtered ? (
-              <Button variant="outline" onClick={clear}>
-                Clear search and filters
-              </Button>
-            ) : access.canRegister ? (
-              <Button asChild>
-                <Link href={access.newPatient}>Register the first patient</Link>
-              </Button>
-            ) : null}
-          </EmptyContent>
-        </Empty>
-      ) : (
-        <div
-          className={cn(
-            "overflow-hidden rounded-lg border border-line bg-card shadow-highlight",
-            query.isPlaceholderData && "opacity-60 transition-opacity",
-          )}
-          aria-busy={query.isFetching}
-        >
-          <Table>
-            <TableHeader>
-              {table.getHeaderGroups().map((group) => (
-                <TableRow key={group.id}>
-                  {group.headers.map((header) => {
-                    const sortable = header.column.getCanSort();
-                    const sorted = header.column.getIsSorted();
-                    const Icon =
-                      sorted === "asc" ? ArrowUpIcon : sorted === "desc" ? ArrowDownIcon : ArrowUpDownIcon;
-                    return (
-                      <TableHead
-                        key={header.id}
-                        className={HIDE_ON_SMALL[header.column.id]}
-                        aria-sort={
-                          sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined
-                        }
-                      >
-                        {sortable ? (
-                          <button
-                            type="button"
-                            onClick={header.column.getToggleSortingHandler()}
-                            className="inline-flex items-center gap-1.5 rounded-sm font-medium hover:text-ink-heading"
-                          >
-                            <table.FlexRender header={header} />
-                            <Icon aria-hidden className={cn("size-3.5", !sorted && "opacity-40")} />
-                          </button>
-                        ) : (
-                          <table.FlexRender header={header} />
-                        )}
-                      </TableHead>
-                    );
-                  })}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {query.isPending
-                ? Array.from({ length: 8 }, (_, i) => (
-                    <TableRow key={i} data-testid="skeleton-row">
-                      {columns.map((definition, index) => (
-                        <TableCell key={index} className={HIDE_ON_SMALL[definition.id ?? ""]}>
-                          <Skeleton className="h-5 w-full max-w-32" />
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  ))
-                : table.getRowModel().rows.map((row) => (
-                    <TableRow
-                      key={row.original.id}
-                      className="cursor-pointer"
-                      onClick={() => router.push(access.profile(row.original.id))}
-                    >
-                      {row.getAllCells().map((cell) => (
-                        <TableCell key={cell.id} className={HIDE_ON_SMALL[cell.column.id]}>
-                          {cell.column.id === "name" ? (
-                            // A real link so the row is reachable with the keyboard and opens in a new tab.
-                            <Link
-                              href={access.profile(row.original.id)}
-                              onClick={(event) => event.stopPropagation()}
-                              className="inline-block rounded-md no-underline"
-                            >
-                              <table.FlexRender cell={cell} />
-                            </Link>
-                          ) : (
-                            <table.FlexRender cell={cell} />
-                          )}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
-
-      {total > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-muted">
-          <p role="status">
-            {total} {total === 1 ? "patient" : "patients"}
-          </p>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!table.getCanPreviousPage()}
-              onClick={() => table.previousPage()}
-            >
-              Previous
-            </Button>
-            <span>
-              Page {pagination.pageIndex + 1} of {pages}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!table.getCanNextPage()}
-              onClick={() => table.nextPage()}
-            >
-              Next
-            </Button>
-          </div>
-        </div>
+      {!searching && !filtered && !archived && page === 1 && latest.data?.results.length ? (
+        <section aria-label="Registered most recently">
+          <h2 className="font-sans text-sm text-ink-muted">Registered most recently</h2>
+          <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3 max-sm:[&>li:nth-child(n+4)]:hidden">
+            {latest.data.results.map((patient) => (
+              <li key={patient.id}>
+                <Link
+                  href={access.profile(patient.id)}
+                  className="flex items-center gap-3 rounded-md border border-line bg-card px-3 py-2.5 no-underline transition-colors hover:bg-subtle"
+                >
+                  <PatientAvatar name={patient.full_name} photoUrl={patient.photo_url} className="size-9" />
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium text-ink-heading">
+                      {patient.full_name}
+                    </span>
+                    <span className="block text-xs text-ink-muted">
+                      registered{" "}
+                      {formatDistanceToNowStrict(new Date(patient.created_at), { addSuffix: true })}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
+
+      <section aria-label={searching ? "Search results" : "All patients"} className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filters">
+          {access.canManageRecords ? (
+            <div
+              role="group"
+              aria-label="Records"
+              className="inline-flex rounded-pill border border-line bg-card p-1"
+            >
+              {[
+                { value: false, label: "Active" },
+                { value: true, label: "Archived" },
+              ].map((option) => (
+                <button
+                  key={option.label}
+                  type="button"
+                  aria-pressed={archived === option.value}
+                  onClick={() => {
+                    setArchived(option.value);
+                    setPage(1);
+                  }}
+                  className={cn(
+                    "h-8 rounded-pill px-4 text-xs font-medium transition-colors",
+                    archived === option.value
+                      ? "bg-subtle text-ink-heading shadow-highlight"
+                      : "text-ink-muted hover:text-ink-heading",
+                  )}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <FilterSelect label="Gender" value={gender} onChange={filter(setGender)} options={GENDERS} />
+          {access.canSeeMedical ? (
+            <FilterSelect
+              label="Blood group"
+              value={bloodGroup}
+              onChange={filter(setBloodGroup)}
+              options={BLOOD_GROUPS}
+            />
+          ) : null}
+          {ageInput("Min age", ageMin, setAgeMin)}
+          {ageInput("Max age", ageMax, setAgeMax)}
+          <Select value={ordering} onValueChange={filter(setOrdering)}>
+            <SelectTrigger aria-label="Sort" className="w-48">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {SORTS.filter((sort) => !("medical" in sort) || access.canSeeMedical).map((sort) => (
+                <SelectItem key={sort.value} value={sort.value}>
+                  {sort.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {searching || filtered ? (
+            <Button variant="ghost" size="sm" onClick={clear}>
+              <XIcon /> Clear
+            </Button>
+          ) : null}
+          <p role="status" className="ml-auto text-sm text-ink-muted">
+            {query.data
+              ? searching
+                ? `${total} found${total ? ". Arrow keys to choose, Enter to open." : ""}`
+                : `${total} ${total === 1 ? "patient" : "patients"}${archived ? " archived" : ""}`
+              : ""}
+          </p>
+        </div>
+
+        {query.isError ? (
+          <Empty className="rounded-lg border border-line bg-card">
+            <EmptyHeader>
+              <EmptyTitle>Couldn&apos;t load patients</EmptyTitle>
+              <EmptyDescription>{query.error.detail ?? "Check your connection."}</EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button variant="outline" onClick={() => void query.refetch()}>
+                Try again
+              </Button>
+            </EmptyContent>
+          </Empty>
+        ) : !query.isPending && total === 0 ? (
+          <Empty className="rounded-lg border border-line bg-card py-14">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <UsersIcon aria-hidden />
+              </EmptyMedia>
+              <EmptyTitle>
+                {searching || filtered
+                  ? "Nobody matches"
+                  : archived
+                    ? "No archived patients"
+                    : access.role === "DOCTOR"
+                      ? "No patients of yours yet"
+                      : "No patients yet"}
+              </EmptyTitle>
+              <EmptyDescription>
+                {searching || filtered
+                  ? "Try part of the name, the patient ID or the phone number, or clear the filters."
+                  : archived
+                    ? "Patients you archive appear here, ready to be restored."
+                    : access.role === "DOCTOR"
+                      ? "Patients appear here once they're booked with you, you see them, or you register them."
+                      : "Registered patients will appear here."}
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              {searching || filtered ? (
+                <Button variant="outline" onClick={clear}>
+                  Clear search and filters
+                </Button>
+              ) : access.canRegister && !archived ? (
+                <Button asChild>
+                  <Link href={access.newPatient}>Register the first patient</Link>
+                </Button>
+              ) : null}
+            </EmptyContent>
+          </Empty>
+        ) : (
+          <ul
+            id="patients-results"
+            className={cn(
+              "divide-y divide-line-soft rounded-lg border border-line bg-card px-2 shadow-highlight",
+              query.isPlaceholderData && "opacity-60 transition-opacity",
+            )}
+            aria-busy={query.isFetching}
+          >
+            {query.isPending
+              ? Array.from({ length: 8 }, (_, i) => (
+                  <li key={i} data-testid="skeleton-row" className="flex items-center gap-4 px-2 py-3">
+                    <Skeleton className="size-10 rounded-pill" />
+                    <Skeleton className="h-5 w-56" />
+                  </li>
+                ))
+              : rows.map((patient, i) => {
+                  const active = searching && i === cursor;
+                  return (
+                    <li key={patient.id}>
+                      <Link
+                        href={access.profile(patient.id)}
+                        onPointerEnter={() => searching && setCursor(i)}
+                        className={cn(
+                          "my-1 flex items-center gap-4 rounded-md px-2 py-2.5 no-underline transition-colors hover:bg-subtle",
+                          active && "bg-subtle",
+                        )}
+                      >
+                        <PatientAvatar
+                          name={patient.full_name}
+                          photoUrl={patient.photo_url}
+                          className="size-10"
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-display text-lg leading-tight text-ink-heading">
+                            <Highlight text={patient.full_name} term={term} />
+                          </span>
+                          <span className="block truncate text-xs text-ink-body">
+                            <span className="font-mono">
+                              <Highlight text={patient.patient_id} term={term} />
+                            </span>
+                            , {patient.age}, {labelOf(GENDERS, patient.gender).toLowerCase()},{" "}
+                            <span className="font-mono">
+                              <Highlight text={patient.phone} term={term} />
+                            </span>
+                          </span>
+                        </span>
+                        {access.canSeeMedical && patient.has_allergy ? (
+                          <Badge variant="alert" className="shrink-0">
+                            <TriangleAlertIcon aria-hidden /> Allergy
+                          </Badge>
+                        ) : null}
+                        <span className="shrink-0 text-right text-xs whitespace-nowrap text-ink-muted max-sm:hidden">
+                          {patient.archived_at
+                            ? `Archived ${formatDate(patient.archived_at)}`
+                            : access.canSeeMedical
+                              ? patient.last_visit
+                                ? `Last seen ${formatDate(patient.last_visit)}`
+                                : "Not seen yet"
+                              : `Registered ${formatDate(patient.created_at)}`}
+                        </span>
+                        {active ? (
+                          <CornerDownLeftIcon
+                            aria-hidden
+                            className="size-4 shrink-0 text-ink-muted max-sm:hidden"
+                          />
+                        ) : null}
+                      </Link>
+                    </li>
+                  );
+                })}
+          </ul>
+        )}
+
+        {total > PAGE_SIZE ? (
+          <nav
+            aria-label="Pages"
+            className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-muted"
+          >
+            <span>
+              Page {page} of {pages}
+            </span>
+            <span className="flex gap-2">
+              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                Previous
+              </Button>
+              <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>
+                Next
+              </Button>
+            </span>
+          </nav>
+        ) : null}
+      </section>
     </div>
   );
 }

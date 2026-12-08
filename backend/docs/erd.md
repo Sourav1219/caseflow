@@ -83,6 +83,8 @@ erDiagram
         string blood_group
         string phone UK
         bigint created_by_id FK
+        datetime archived_at "nullable: archived by the admin"
+        bigint archived_by_id FK "nullable"
     }
     ALLERGY {
         bigint patient_id FK

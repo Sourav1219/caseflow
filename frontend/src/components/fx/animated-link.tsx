@@ -37,7 +37,7 @@ export function AnimatedLink({
   external = false,
 }: AnimatedLinkProps) {
   const classes = cn(
-    "group relative inline-flex items-center gap-[0.3em] text-ink-heading no-underline transition-colors hover:text-clay-text",
+    "group relative inline-flex items-center gap-[0.3em] text-ink-heading no-underline transition-colors hover:text-ochre",
     "before:pointer-events-none before:absolute before:-bottom-0.5 before:left-0 before:h-px before:w-full before:scale-x-0 before:bg-current before:content-['']",
     "before:transition-transform before:duration-300 before:ease-[cubic-bezier(0.4,0,0.2,1)] hover:before:scale-x-100 focus-visible:before:scale-x-100",
     "motion-reduce:before:transition-none",

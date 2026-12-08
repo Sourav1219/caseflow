@@ -1,5 +1,8 @@
 """Applying a saved template to a prescription."""
 from django.db import transaction
+from rest_framework import serializers
+
+from apps.core.validators import LIST_LIMITS
 
 from .models import Drug, Prescription, PrescriptionItem, PrescriptionTemplate
 
@@ -18,6 +21,9 @@ def apply_template(prescription: Prescription, template: PrescriptionTemplate) -
         name = str(line.get("drug_name", "")).strip()
         if not name or name.casefold() in names:
             continue
+        if len(names) >= LIST_LIMITS["prescription_items"]:
+            raise serializers.ValidationError(
+                {"template": [f"A prescription holds at most {LIST_LIMITS['prescription_items']} medicines."]})
         names.add(name.casefold())
         drug = Drug.objects.filter(pk=line["drug"]).first() if line.get("drug") else None
         values = {key: line[key] for key in LINE_FIELDS if line.get(key) not in (None, "")}

@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { BodyPoint } from "@/lib/visits/types";
 import { cn } from "@/lib/utils";
+import { LIST_LIMITS } from "@/lib/validation";
 
 const W = 200;
 const H = 420;
@@ -136,8 +137,10 @@ export function BodyMap({
 
   const update = (id: string, patch: Partial<BodyPoint>) =>
     onChange?.(points.map((point) => (point.id === id ? { ...point, ...patch } : point)));
-  const add = (x: number, y: number) =>
-    onChange?.([...points, { id: newId(), view, x, y, label: "", pain: null }]);
+  const full = points.length >= LIST_LIMITS.bodyMap; // Django keeps at most 30 markers
+  const add = (x: number, y: number) => {
+    if (!full) onChange?.([...points, { id: newId(), view, x, y, label: "", pain: null }]);
+  };
 
   const onBodyClick = (event: PointerEvent<SVGSVGElement>) => {
     if (readOnly || drag.current) return;
@@ -218,10 +221,12 @@ export function BodyMap({
               ? points.length
                 ? "Marked in present illness:"
                 : "No points were marked."
-              : "Click the body to mark a point; drag to move it."}
+              : full
+                ? `${LIST_LIMITS.bodyMap} markers is the most; remove one to add another.`
+                : "Click the body to mark a point; drag to move it."}
           </p>
           {readOnly ? null : (
-            <Button type="button" size="sm" variant="outline" onClick={() => add(0.5, 0.4)}>
+            <Button type="button" size="sm" variant="outline" disabled={full} onClick={() => add(0.5, 0.4)}>
               <PlusIcon /> Add marker
             </Button>
           )}
@@ -240,6 +245,7 @@ export function BodyMap({
               ) : (
                 <Input
                   aria-label={`Label for point ${index + 1}`}
+                  maxLength={100}
                   placeholder="e.g. Right knee"
                   value={point.label}
                   onChange={(event) => update(point.id, { label: event.target.value })}

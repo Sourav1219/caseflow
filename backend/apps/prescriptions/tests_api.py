@@ -42,8 +42,8 @@ class PrescriptionApiTests(APITestBase):
         self.assertEqual(self.client.get(reverse("prescription-list")).status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(self.client.get(reverse("drug-list")).status_code, status.HTTP_200_OK)
         self.assertEqual(self.client.post(reverse("drug-list"), {"name": "X"}).status_code, 403)
-        self.auth(self.admin)
-        self.assertEqual(self.client.get(reverse("prescription-list")).status_code, status.HTTP_200_OK)
+        self.auth(self.admin)  # prescriptions are medical records: not for the admin
+        self.assertEqual(self.client.get(reverse("prescription-list")).status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(self.client.post(reverse("prescription-list"), {"visit": self.visit.pk}).status_code, 403)
         self.assertEqual(self.client.post(reverse("drug-list"), {"name": "Azithromycin", "form": "TABLET",
                                                                  "strength": "500 mg"}).status_code, 201)

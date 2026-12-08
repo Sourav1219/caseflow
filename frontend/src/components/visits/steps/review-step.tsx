@@ -24,7 +24,7 @@ import { PrescriptionDialog } from "@/components/prescriptions/prescription-dial
 import { Button } from "@/components/ui/button";
 import { api, isApiError } from "@/lib/api";
 import { formatDate } from "@/lib/patients/format";
-import { stepsFor, type WizardStep } from "@/lib/visits/clinical";
+import { heldItems, stepsFor, type WizardStep } from "@/lib/visits/clinical";
 import {
   examinationFacts,
   historyFacts,
@@ -88,7 +88,9 @@ export function ReviewStep({
   const readOnly = visit.status === "COMPLETED";
   const edit = readOnly ? undefined : onEdit;
   const history = useVisitHistory(visit.id);
-  const missing = visit.missing_for_completion ?? [];
+  const { held } = useAutosave();
+  // What the server still needs, plus typed input that can't be saved yet (it would be lost).
+  const missing = [...heldItems(held), ...(visit.missing_for_completion ?? [])];
   const steps = stepsFor(visit.follow_up_form);
   const [done, setDone] = useState(false);
 

@@ -1,9 +1,8 @@
 "use client";
 
-/** The finished prescription: PDF preview, Download, Print and "Share on WhatsApp". The WhatsApp
- * message only points to the patient portal; the file is never attached or linked. */
+/** The finished prescription: PDF preview, Download and Print. */
 import { useQuery } from "@tanstack/react-query";
-import { DownloadIcon, MessageCircleIcon, PrinterIcon } from "lucide-react";
+import { DownloadIcon, PrinterIcon } from "lucide-react";
 import { useCallback, useRef } from "react";
 
 import { usePatient } from "@/components/patients/use-patient";
@@ -11,15 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBlobUrlRef } from "@/hooks/use-blob-url";
-import { useMounted } from "@/hooks/use-mounted";
 import { api, type ApiError } from "@/lib/api";
-import type { ClinicSettings } from "@/lib/patients/types";
-
-/** wa.me wants digits with the country code; a bare 10-digit number is an Indian mobile. */
-function whatsappNumber(phone: string): string {
-  const digits = phone.replace(/\D/g, "").replace(/^0+/, "");
-  return digits.length === 10 ? `91${digits}` : digits;
-}
 
 export function PrescriptionDialog({
   open,
@@ -37,7 +28,7 @@ export function PrescriptionDialog({
       <DialogContent className="flex h-[92dvh] max-w-3xl flex-col sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle className="font-display text-2xl">Prescription ready</DialogTitle>
-          <DialogDescription>Check it, then download, print or tell the patient.</DialogDescription>
+          <DialogDescription>Check it, then download or print it.</DialogDescription>
         </DialogHeader>
         {open ? <Preview prescriptionId={prescriptionId} patientId={patientId} /> : null}
       </DialogContent>
@@ -46,12 +37,7 @@ export function PrescriptionDialog({
 }
 
 function Preview({ prescriptionId, patientId }: { prescriptionId: number; patientId: number }) {
-  const mounted = useMounted();
   const patient = usePatient(patientId);
-  const clinic = useQuery({
-    queryKey: ["clinic-settings"],
-    queryFn: () => api.get<ClinicSettings>("/api/clinic-settings/"),
-  });
   const pdf = useQuery<Blob, ApiError>({
     queryKey: ["prescription-pdf", prescriptionId],
     queryFn: () => api.get<Blob>(`/api/prescriptions/${prescriptionId}/pdf/`, { responseType: "blob" }),
@@ -72,12 +58,6 @@ function Preview({ prescriptionId, patientId }: { prescriptionId: number; patien
     [frameRef],
   );
 
-  const phone = patient.data?.phone ?? "";
-  const message =
-    mounted && patient.data
-      ? `Hello ${patient.data.first_name}, your prescription from ${clinic.data?.name ?? "the clinic"} is ready. Log in to the patient portal to see it: ${window.location.origin}/portal`
-      : "";
-
   return (
     <>
       <div className="min-h-0 flex-1 overflow-hidden rounded-md border border-line bg-subtle">
@@ -92,17 +72,6 @@ function Preview({ prescriptionId, patientId }: { prescriptionId: number; patien
         )}
       </div>
       <div className="flex flex-wrap justify-end gap-2">
-        {phone ? (
-          <Button asChild variant="outline" size="sm">
-            <a
-              href={`https://wa.me/${whatsappNumber(phone)}?text=${encodeURIComponent(message)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <MessageCircleIcon /> Share on WhatsApp
-            </a>
-          </Button>
-        ) : null}
         {pdf.data ? (
           <Button asChild variant="outline" size="sm">
             <a ref={linkRef} download={`prescription-${patient.data?.patient_id ?? prescriptionId}.pdf`}>

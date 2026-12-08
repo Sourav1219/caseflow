@@ -20,7 +20,8 @@ from apps.clinic.models import ClinicSettings
 from apps.documents.models import PatientDocument
 from apps.documents.serializers import validate_upload
 from apps.patients.models import Patient
-from apps.patients.serializers import PatientSerializer, photo_url_for
+from apps.patients.portal import sync_login
+from apps.patients.serializers import PatientContactRules, photo_url_for
 from apps.prescriptions.models import Prescription, PrescriptionItem
 
 BOOKING_WINDOW_DAYS = 60
@@ -35,7 +36,7 @@ class PortalAllergySerializer(serializers.Serializer[Any]):
     severity = serializers.CharField()
 
 
-class PortalProfileSerializer(serializers.ModelSerializer[Patient]):
+class PortalProfileSerializer(PatientContactRules, serializers.ModelSerializer[Patient]):
     """Only phone, email, address, city and the emergency contact can be changed here; the clinic
     keeps everything else (name, date of birth...)."""
 
@@ -43,6 +44,8 @@ class PortalProfileSerializer(serializers.ModelSerializer[Patient]):
     age = serializers.IntegerField(read_only=True)
     photo_url = serializers.SerializerMethodField()
     allergies = PortalAllergySerializer(many=True, read_only=True)
+    phone = serializers.CharField(max_length=30)  # stored as 10 digits (PatientContactRules)
+    emergency_contact_phone = serializers.CharField(max_length=30, required=False, allow_blank=True)
 
     EDITABLE = ["phone", "email", "address", "city", "emergency_contact_name", "emergency_contact_phone"]
 
@@ -57,8 +60,11 @@ class PortalProfileSerializer(serializers.ModelSerializer[Patient]):
     def get_photo_url(self, patient: Patient) -> str | None:
         return photo_url_for(patient)
 
-    def validate_phone(self, value: str) -> str:
-        return PatientSerializer.validate_phone(self, value)  # type: ignore[arg-type]  # same rules as staff
+    def update(self, instance: Patient, validated_data: dict[str, Any]) -> Patient:
+        """The portal login follows the new email (and the rules of `login_email`)."""
+        patient = super().update(instance, validated_data)
+        sync_login(patient)
+        return patient
 
 
 class PortalDiagnosisSerializer(serializers.Serializer[Any]):
@@ -212,7 +218,8 @@ class PortalAppointmentSerializer(serializers.ModelSerializer[Appointment]):
         fields = ["id", "doctor", "doctor_name", "date", "start_time", "end_time", "status", "token_number",
                   "reason", "source", "can_cancel", "created_at"]
         read_only_fields = ["end_time", "status", "token_number", "source", "created_at"]
-        extra_kwargs = {"doctor": {"queryset": User.objects.filter(role="DOCTOR", is_active=True)}}
+        extra_kwargs = {"doctor": {"queryset": User.objects.filter(role="DOCTOR", is_active=True)},
+                        "reason": {"max_length": 500}}
         validators: list[Any] = []
 
     def get_doctor_name(self, appt: Appointment) -> str:

@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 
 from apps.audit.mixins import AuditedViewSetMixin, log_action
 from apps.audit.models import AuditLog
+from apps.cases.care import ensure_own_visit, scope_visits
 from apps.cases.models import Visit
 from apps.core.exceptions import Conflict
 from apps.core.permissions import (
@@ -73,7 +74,8 @@ class PrescriptionViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Prescriptio
         ).prefetch_related("items__drug")
         if user_role(self.request) == PATIENT:  # someone else's prescription is a 404, not a 403
             return queryset.filter(visit__patient__user=self.request.user)
-        return queryset
+        queryset = queryset.filter(visit__patient__archived_at__isnull=True)  # archived: hidden from staff
+        return scope_visits(queryset, self.request, "visit__")  # a doctor: their patients' (care.py)
 
     def get_permissions(self) -> list[BasePermission]:
         if self.action == "pdf":  # staff doctors and admins, or the patient it belongs to
@@ -83,11 +85,17 @@ class PrescriptionViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Prescriptio
     def get_create_kwargs(self) -> dict[str, Any]:
         return {"created_by": self.request.user}
 
+    def perform_create(self, serializer: BaseSerializer[Any]) -> None:
+        ensure_own_visit(serializer.validated_data["visit"], self.request)
+        super().perform_create(serializer)
+
     def perform_update(self, serializer: BaseSerializer[Any]) -> None:
+        ensure_own_visit(serializer.instance.visit, self.request)
         self.ensure_editable(serializer.instance)
         super().perform_update(serializer)
 
     def perform_destroy(self, instance: Prescription) -> None:
+        ensure_own_visit(instance.visit, self.request)
         self.ensure_editable(instance)
         super().perform_destroy(instance)
 
@@ -120,6 +128,7 @@ class PrescriptionViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[Prescriptio
     def apply_template(self, request: Request, pk: str | None = None) -> Response:
         """The signed-in doctor's own template. Lines already prescribed are not added twice."""
         prescription = self.get_object()
+        ensure_own_visit(prescription.visit, request)
         self.ensure_editable(prescription)
         body = ApplyTemplateSerializer(data=request.data)
         body.is_valid(raise_exception=True)

@@ -1,6 +1,7 @@
--- Run as a PostgreSQL superuser:  psql -U postgres -f create_db.sql
--- Change the password, and use the same one in backend/.env (DB_PASSWORD).
-CREATE USER caseflow_user WITH PASSWORD 'caseflow_dev_pw';
+-- Run as a PostgreSQL superuser, choosing the password on the command line (it never goes in a file):
+--   psql -U postgres -v db_password='choose-a-password' -f backend/create_db.sql
+-- Use the same password in backend/.env (DB_PASSWORD).
+CREATE USER caseflow_user WITH PASSWORD :'db_password';
 CREATE DATABASE caseflow_db OWNER caseflow_user ENCODING 'UTF8';
 GRANT ALL PRIVILEGES ON DATABASE caseflow_db TO caseflow_user;
 

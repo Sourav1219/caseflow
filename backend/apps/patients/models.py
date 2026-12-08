@@ -10,6 +10,7 @@ from django.db import models, transaction
 from django.utils import timezone
 
 from apps.core.models import TimeStampedModel
+from apps.core.validators import ADDRESS_MAX, TEXT_MAX
 
 
 def current_year() -> int:
@@ -43,6 +44,12 @@ def patient_photo_path(instance: "Patient", filename: str) -> str:
     """Store photos under the patient's own folder, with a random name so URLs can't be guessed."""
     extension = os.path.splitext(filename)[1].lower() or ".jpg"
     return f"patients/{instance.patient_id}/photo/{uuid.uuid4().hex}{extension}"
+
+
+class PatientQuerySet(models.QuerySet["Patient"]):
+    def active(self) -> "PatientQuerySet":
+        """Patients that are not archived."""
+        return self.filter(archived_at__isnull=True)
 
 
 class Patient(TimeStampedModel):
@@ -88,7 +95,7 @@ class Patient(TimeStampedModel):
     blood_group = models.CharField(max_length=8, choices=BloodGroup.choices, default=BloodGroup.UNKNOWN)
     phone = models.CharField(max_length=15, unique=True)
     email = models.EmailField(blank=True)
-    address = models.TextField(blank=True)
+    address = models.TextField(blank=True, max_length=ADDRESS_MAX)
     city = models.CharField(max_length=80, blank=True)
     photo = models.ImageField(upload_to=patient_photo_path, blank=True)
     marital_status = models.CharField(max_length=10, choices=MaritalStatus.choices, blank=True)
@@ -102,6 +109,18 @@ class Patient(TimeStampedModel):
         blank=True,
         related_name="patients_created",
     )
+    # Archived records are hidden from every list and screen except the admin's, and the portal
+    # login is switched off. Records are kept (medical records must be retained), and can be restored.
+    archived_at = models.DateTimeField(null=True, blank=True)
+    archived_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="patients_archived",
+    )
+
+    objects = PatientQuerySet.as_manager()
 
     class Meta:
         ordering = ["-created_at"]
@@ -115,6 +134,10 @@ class Patient(TimeStampedModel):
         with transaction.atomic():
             self.patient_id = PatientIdSequence.next_patient_id(current_year())
             super().save(*args, **kwargs)  # type: ignore[arg-type]
+
+    @property
+    def is_archived(self) -> bool:
+        return self.archived_at is not None
 
     def clean(self) -> None:
         """A linked login must have role PATIENT."""
@@ -164,7 +187,7 @@ class PastMedicalCondition(TimeStampedModel):
     condition = models.CharField(max_length=150)
     diagnosed_year = models.PositiveSmallIntegerField(null=True, blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.ACTIVE)
-    notes = models.TextField(blank=True)
+    notes = models.TextField(blank=True, max_length=TEXT_MAX)
 
     class Meta:
         ordering = ["patient", "-diagnosed_year"]
@@ -178,7 +201,7 @@ class SurgicalHistory(TimeStampedModel):
     procedure = models.CharField(max_length=150)
     year = models.PositiveSmallIntegerField(null=True, blank=True)
     hospital = models.CharField(max_length=150, blank=True)
-    notes = models.TextField(blank=True)
+    notes = models.TextField(blank=True, max_length=TEXT_MAX)
 
     class Meta:
         ordering = ["patient", "-year"]
@@ -270,7 +293,7 @@ class SocialHistory(TimeStampedModel):
         validators=[MinValueValidator(0), MaxValueValidator(24)],
     )
     exercise = models.CharField(max_length=10, choices=Exercise.choices, blank=True)
-    occupation_hazards = models.TextField(blank=True)
+    occupation_hazards = models.TextField(blank=True, max_length=TEXT_MAX)
     living_situation = models.CharField(max_length=150, blank=True)
 
     class Meta:

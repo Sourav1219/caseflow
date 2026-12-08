@@ -1,37 +1,40 @@
 /** zod schema for the patient form, and the conversion to the multipart body Django expects. */
 import { z } from "zod";
 
-import { clinicToday, INDIAN_MOBILE, normalizePhone } from "./format";
+import {
+  MAX_AGE,
+  mobileField,
+  nameField,
+  normalizeEmail,
+  optionalMobileField,
+  yearsBetween,
+} from "@/lib/validation";
+
+import { clinicToday } from "./format";
 import type { Patient } from "./types";
 
 const text = (max: number) => z.string().trim().max(max, `Keep this under ${max} characters.`);
 
-const mobile = z
-  .string()
-  .transform(normalizePhone)
-  .refine((digits) => INDIAN_MOBILE.test(digits), "Enter a 10-digit Indian mobile number.");
-
-const optionalMobile = z
-  .string()
-  .transform((value) => (value.trim() ? normalizePhone(value) : ""))
-  .refine((digits) => digits === "" || INDIAN_MOBILE.test(digits), "Enter a 10-digit Indian mobile number.");
-
 export const patientSchema = z.object({
-  first_name: text(80).min(1, "Enter the first name."),
-  last_name: text(80),
+  first_name: nameField("first name"),
+  last_name: nameField("last name", false),
   date_of_birth: z
     .string()
     .min(1, "Enter the date of birth.")
     .refine((value) => value <= clinicToday(), "Date of birth can't be in the future.")
-    .refine((value) => value >= "1900-01-01", "Enter a year of 1900 or later."),
+    // Age in whole years, as Django counts it: someone who is 120 is accepted (audit VAL-03).
+    .refine(
+      (value) => yearsBetween(value, clinicToday()) <= MAX_AGE,
+      "Check the year of birth (at most 120 years ago).",
+    ),
   gender: z.string().min(1, "Choose a gender."),
   blood_group: z.string(),
-  phone: mobile,
-  email: z.union([z.literal(""), z.email("Enter a valid email address.")]),
+  phone: mobileField,
+  email: z.union([z.literal(""), z.email("Enter a valid email address.")]).transform(normalizeEmail),
   address: text(500),
-  city: text(80),
-  emergency_contact_name: text(120),
-  emergency_contact_phone: optionalMobile,
+  city: nameField("city", false),
+  emergency_contact_name: nameField("contact's name", false, 120),
+  emergency_contact_phone: optionalMobileField,
   marital_status: z.string(),
   occupation: text(100),
   allergies: z.array(

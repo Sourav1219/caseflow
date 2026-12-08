@@ -190,7 +190,7 @@ export function MotionDemo() {
             id: s.id,
             content: (
               <div className="flex h-full flex-col justify-end gap-3">
-                <span className="font-mono text-sm text-clay-text">{s.step}</span>
+                <span className="font-mono text-sm text-ochre">{s.step}</span>
                 <p className="font-display text-4xl text-ink-heading">{s.title}</p>
                 <p className="max-w-md text-ink-body">{s.text}</p>
               </div>

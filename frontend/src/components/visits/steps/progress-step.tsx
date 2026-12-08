@@ -43,7 +43,10 @@ export function ProgressStep({ visit }: { visit: VisitDetail }) {
 
   return (
     <div className="space-y-5">
-      <StepCard title="Since the last visit" description="How is each earlier complaint now?">
+      <StepCard
+        title="Since the last visit"
+        description="How is each earlier complaint now? Choose an answer for each, Same included."
+      >
         {rows.length ? (
           <ul className="space-y-3">
             {rows.map((row, index) => (

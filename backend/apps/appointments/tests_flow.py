@@ -101,7 +101,8 @@ class TransitionTests(APITestBase):
         self.move("CONFIRMED")
         self.move("CHECKED_IN")
         self.assertEqual(self.move("IN_CONSULTATION").status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(self.move("IN_CONSULTATION", self.doctor2).status_code, status.HTTP_403_FORBIDDEN)
+        # Another doctor's booking doesn't exist for them at all (cases/care.py).
+        self.assertEqual(self.move("IN_CONSULTATION", self.doctor2).status_code, status.HTTP_404_NOT_FOUND)
         self.assertEqual(self.move("IN_CONSULTATION", self.doctor).status_code, status.HTTP_200_OK)
         # The draft visit must be completed first; the appointment then follows.
         self.assertEqual(self.move("COMPLETED", self.doctor).status_code, status.HTTP_400_BAD_REQUEST)
@@ -160,6 +161,14 @@ class WalkInAndQueueTests(APITestBase):
         self.assertEqual((row["patient_name"], row["vitals_done"]), ("Ravi Joshi", True))
         self.assertGreaterEqual(row["wait_minutes"], 12)
         self.assertEqual(data["counts"]["requested"], 1)
-        self.assertEqual(self.client.get(reverse("queue-today"), {"doctor": self.doctor2.pk}).data["waiting"], [])
+        # A doctor can't ask for a colleague's queue: ?doctor= is ignored and they get their own.
+        mine = self.client.get(reverse("queue-today"), {"doctor": self.doctor2.pk}).data
+        self.assertEqual([row["id"] for row in mine["waiting"]], [waiting.pk])
+        self.assertEqual((data["counts"]["booked"], data["counts"]["waiting"]), (1, 1))
+        # The clinic admin gets the same counts but no entries (no names, reasons, visits or vitals).
+        self.auth(self.admin)
+        data = self.client.get(reverse("queue-today")).data
+        self.assertEqual((data["counts"]["booked"], data["counts"]["waiting"]), (1, 1))
+        self.assertEqual([data[group] for group in ("booked", "waiting", "in_consultation", "done")], [[]] * 4)
         self.auth(self.patient_user)
         self.assertEqual(self.client.get(reverse("queue-today")).status_code, status.HTTP_403_FORBIDDEN)

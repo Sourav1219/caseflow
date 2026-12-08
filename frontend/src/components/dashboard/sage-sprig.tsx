@@ -3,7 +3,7 @@
 /**
  * SageSprig: the banner's illustration, a sprig of sage in fine cream lines (the theme is "Sage and
  * paper"). On first paint the stem draws itself upwards, the leaves unfold from base to tip and fill
- * in, and two clay buds open at the top (~2 s, once). Then it idles: the sprig sways a little, each
+ * in, and two ochre buds open at the top (~2 s, once). Then it idles: the sprig sways a little, each
  * leaf flutters at its own pace and a few grains of pollen drift up.
  * Our own illustration; the self-drawing path is the technique of Skiper UI "skiper19 Svg follow
  * scroll" (https://skiper-ui.com, free tier, credited in the public footer), driven by time here
@@ -11,14 +11,15 @@
  * Reduced motion: the finished drawing, still.
  */
 import { motion } from "motion/react";
+import type { CSSProperties } from "react";
 
 import { usePrefersReducedMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
-type Point = { x: number; y: number };
-type Cubic = [Point, Point, Point, Point];
+export type Point = { x: number; y: number };
+export type Cubic = [Point, Point, Point, Point];
 
-const at = ([p0, p1, p2, p3]: Cubic, t: number): Point => {
+export const at = ([p0, p1, p2, p3]: Cubic, t: number): Point => {
   const u = 1 - t;
   return {
     x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
@@ -27,18 +28,19 @@ const at = ([p0, p1, p2, p3]: Cubic, t: number): Point => {
 };
 
 /** Direction of the curve at t, in degrees (0 = pointing up, clockwise positive). */
-const heading = ([p0, p1, p2, p3]: Cubic, t: number): number => {
+export const heading = ([p0, p1, p2, p3]: Cubic, t: number): number => {
   const u = 1 - t;
   const dx = 3 * u * u * (p1.x - p0.x) + 6 * u * t * (p2.x - p1.x) + 3 * t * t * (p3.x - p2.x);
   const dy = 3 * u * u * (p1.y - p0.y) + 6 * u * t * (p2.y - p1.y) + 3 * t * t * (p3.y - p2.y);
   return (Math.atan2(dx, -dy) * 180) / Math.PI;
 };
 
-const d = (c: Cubic) => `M${c[0].x} ${c[0].y} C${c[1].x} ${c[1].y} ${c[2].x} ${c[2].y} ${c[3].x} ${c[3].y}`;
-const r2 = (n: number) => Math.round(n * 100) / 100;
+export const d = (c: Cubic) =>
+  `M${c[0].x} ${c[0].y} C${c[1].x} ${c[1].y} ${c[2].x} ${c[2].y} ${c[3].x} ${c[3].y}`;
+export const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /** A sage leaf pointing up from (0,0): long oval with a soft point, plus its midrib. */
-const leafPath = (length: number) => {
+export const leafPath = (length: number) => {
   const w = length * 0.4;
   return `M0 0 C${r2(w * 0.62)} ${r2(-length * 0.2)} ${r2(w * 0.56)} ${r2(-length * 0.78)} 0 ${-length} C${r2(-w * 0.56)} ${r2(-length * 0.78)} ${r2(-w * 0.62)} ${r2(-length * 0.2)} 0 0Z`;
 };
@@ -90,7 +92,49 @@ const BUDS: Point[] = [
   { x: r2(TIP.x + 8), y: r2(TIP.y + 10) },
 ];
 
-const POLLEN = [
+/**
+ * The endless idle movement, as a CSS loop (`.cf-swing` in globals.css): a rotation between -amount
+ * and +amount degrees, back and forth, pivoting on the element's base (or its centre). Motion JS loops
+ * did this before and cost a style recalc and a layout every frame. Props for a <g>; none when still.
+ */
+export function swing(
+  still: boolean,
+  {
+    amount,
+    delay,
+    duration,
+    center = false,
+  }: { amount: number; delay: number; duration: number; center?: boolean },
+): { className?: string; style?: CSSProperties } {
+  if (still) return {};
+  return {
+    className: cn("cf-swing", center && "cf-swing-center"),
+    style: {
+      "--swing": `${amount}deg`,
+      animationDelay: `${delay}s`,
+      animationDuration: `${duration}s`,
+    } as CSSProperties,
+  };
+}
+
+export type Grain = { x: number; y: number; delay: number; duration: number };
+
+/** A few grains of pollen drifting up (`.cf-pollen` CSS loop); nothing when still. */
+export function Pollen({ grains, still }: { grains: Grain[]; still: boolean }) {
+  if (still) return null;
+  return grains.map((grain, i) => (
+    <circle
+      key={i}
+      cx={grain.x}
+      cy={grain.y}
+      r={1.6}
+      className="cf-pollen fill-on-inverse-body"
+      style={{ animationDelay: `${2 + grain.delay}s`, animationDuration: `${grain.duration}s` }}
+    />
+  ));
+}
+
+const POLLEN: Grain[] = [
   { x: 150, y: 210, delay: 0, duration: 9 },
   { x: 250, y: 180, delay: 2.5, duration: 11 },
   { x: 205, y: 120, delay: 5, duration: 10 },
@@ -114,11 +158,7 @@ function Sprig({ faint = false, still }: { faint?: boolean; still: boolean }) {
         };
 
   return (
-    <motion.g
-      style={{ originX: 0.5, originY: 1 }}
-      animate={still ? undefined : { rotate: [-1.2, 1.2] }}
-      transition={{ delay: 2, duration: 5.5, repeat: Infinity, repeatType: "mirror", ease: "easeInOut" }}
-    >
+    <g {...swing(still, { amount: 1.2, delay: 2, duration: 5.5 })}>
       {STEMS.map((stem) => (
         <motion.path
           key={d(stem.curve)}
@@ -133,17 +173,7 @@ function Sprig({ faint = false, still }: { faint?: boolean; still: boolean }) {
         const angle = heading(leaf.stem, leaf.t) + leaf.side * 52;
         return (
           <g key={i} transform={`translate(${r2(base.x)} ${r2(base.y)}) rotate(${r2(angle)})`}>
-            <motion.g
-              style={{ originX: 0.5, originY: 1 }}
-              animate={still ? undefined : { rotate: [-2.5, 2.5] }}
-              transition={{
-                delay: 2 + (i % 4) * 0.3,
-                duration: 3 + (i % 5) * 0.45,
-                repeat: Infinity,
-                repeatType: "mirror",
-                ease: "easeInOut",
-              }}
-            >
+            <g {...swing(still, { amount: 2.5, delay: 2 + (i % 4) * 0.3, duration: 3 + (i % 5) * 0.45 })}>
               <motion.path
                 d={leafPath(leaf.length)}
                 {...draw(leaf.delay, 0.7)}
@@ -172,7 +202,7 @@ function Sprig({ faint = false, still }: { faint?: boolean; still: boolean }) {
                   className="fill-none stroke-on-inverse-body/50 [stroke-width:1] [stroke-linecap:round]"
                 />
               )}
-            </motion.g>
+            </g>
           </g>
         );
       })}
@@ -192,7 +222,7 @@ function Sprig({ faint = false, still }: { faint?: boolean; still: boolean }) {
               className="fill-on-inverse-accent"
             />
           ))}
-    </motion.g>
+    </g>
   );
 }
 
@@ -212,25 +242,7 @@ export function SageSprig({ className }: { className?: string }) {
       </g>
       <Sprig still={still} />
 
-      {still
-        ? null
-        : POLLEN.map((grain, i) => (
-            <motion.circle
-              key={i}
-              cx={grain.x}
-              cy={grain.y}
-              r={1.6}
-              className="fill-on-inverse-body"
-              initial={{ opacity: 0, y: 0 }}
-              animate={{ opacity: [0, 0.8, 0], y: -110, x: [0, 8, -4] }}
-              transition={{
-                delay: 2 + grain.delay,
-                duration: grain.duration,
-                repeat: Infinity,
-                ease: "easeOut",
-              }}
-            />
-          ))}
+      <Pollen grains={POLLEN} still={still} />
     </svg>
   );
 }

@@ -33,6 +33,7 @@ import {
 import type { Patient } from "@/lib/patients/types";
 
 import { EntryDialog } from "./entry-dialog";
+import { usePatient } from "./use-patient";
 
 type Change =
   | { kind: "create"; values: Record<string, HistoryValue> }
@@ -58,6 +59,7 @@ export function HistoryCard({
   initialData?: HistoryItem[];
 }) {
   const queryClient = useQueryClient();
+  const patient = usePatient(patientId); // cached by the profile page: its date of birth bounds the years
   const key = ["patient", patientId, resource.path];
   const url = `/api/patients/${patientId}/${resource.path}/`;
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -193,6 +195,7 @@ export function HistoryCard({
       {editing ? (
         <EntryDialog
           title={`${editing.item ? "Edit" : "Add"} ${resource.singular}`}
+          born={patient.data?.date_of_birth}
           fields={resource.fields}
           initial={editing.initial}
           errors={editing.errors}

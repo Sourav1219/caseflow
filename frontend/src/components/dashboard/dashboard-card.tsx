@@ -2,7 +2,7 @@
 
 /**
  * DashboardCard: a titled dashboard card with an optional "view all" link (arrow draws in on hover,
- * Skiper UI skiper99 ArrowIcon). `follow` puts it in MouseFollowCard (Skiper UI skiper61: a sage dot
+ * Skiper UI skiper99 ArrowIcon). `follow` puts it in MouseFollowCard (Skiper UI skiper61: a pine circle
  * trails the mouse) for the small side cards. Without data yet it shows a calm placeholder that says
  * what will appear here, never "nothing here" (which may not be true).
  */
@@ -18,9 +18,9 @@ import { cn } from "@/lib/utils";
 export interface DashboardCardProps {
   title: string;
   link?: { label: string; href: string };
-  icon: LucideIcon;
-  /** What this card will show once its data is connected. */
-  placeholder: string;
+  icon?: LucideIcon;
+  /** What this card will show once its data is connected (when there are no children). */
+  placeholder?: string;
   follow?: boolean;
   className?: string;
   children?: ReactNode;
@@ -34,7 +34,8 @@ export function DashboardCard({
   follow = false,
   className,
   children,
-}: DashboardCardProps) {
+  content,
+}: DashboardCardProps & { content?: ReactNode }) {
   const body = (
     <>
       <div className="flex items-center justify-between gap-3">
@@ -47,13 +48,13 @@ export function DashboardCard({
           </Button>
         ) : null}
       </div>
-      {children ?? (
+      {children ?? content ?? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 py-8 text-center">
           <span
             aria-hidden
             className="grid size-11 place-items-center rounded-md bg-accent-soft text-accent-text"
           >
-            <Icon className="size-5" />
+            {Icon ? <Icon className="size-5" /> : null}
           </span>
           <p className="max-w-[16rem] text-sm text-ink-muted">{placeholder}</p>
         </div>

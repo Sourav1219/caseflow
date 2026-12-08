@@ -93,7 +93,12 @@ function WalkInForm({ defaultDoctor, onDone }: { defaultDoctor?: number; onDone:
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="walk-in-reason">Reason (optional)</Label>
-        <Input id="walk-in-reason" value={reason} onChange={(event) => setReason(event.target.value)} />
+        <Input
+          id="walk-in-reason"
+          maxLength={500}
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+        />
       </div>
       {error ? (
         <p role="alert" className="text-sm text-status-urgent-text">

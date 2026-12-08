@@ -218,7 +218,7 @@ export function SummaryRail({
 
         <Link
           href={profileHref}
-          className="mt-5 inline-block text-sm text-clay-text underline-offset-4 hover:underline"
+          className="mt-5 inline-block text-sm text-ochre underline-offset-4 hover:underline"
         >
           Open full profile
         </Link>

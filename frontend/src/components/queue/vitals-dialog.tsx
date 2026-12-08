@@ -14,7 +14,7 @@ import { VITAL_INPUTS } from "@/components/visits/steps/vitals-step";
 import { api, isApiError, type ApiError } from "@/lib/api";
 import type { QueueEntry } from "@/lib/appointments/booking";
 import type { Vitals } from "@/lib/patients/types";
-import { computeBmi, vitalFlag } from "@/lib/visits/clinical";
+import { computeBmi, VITAL_LIMITS, vitalErrors, vitalFlag } from "@/lib/visits/clinical";
 
 import { useRefreshBookings } from "@/components/appointments/use-booking";
 
@@ -63,8 +63,10 @@ function Fields({ url, initial, onDone }: { url: string; initial: Vitals; onDone
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const errors = vitalErrors(values);
   const save = async (event: FormEvent) => {
     event.preventDefault();
+    if (Object.keys(errors).length) return; // shown under each field
     setBusy(true);
     try {
       await api.put(
@@ -97,11 +99,12 @@ function Fields({ url, initial, onDone }: { url: string; initial: Vitals; onDone
             label={field.label}
             unit={field.unit}
             step={"step" in field ? field.step : "1"}
-            min={0}
-            max={"max" in field ? field.max : undefined}
+            min={VITAL_LIMITS[field.key].min}
+            max={VITAL_LIMITS[field.key].max}
             value={values[field.key]}
             onChange={(value) => setValues({ ...values, [field.key]: value })}
             flag={vitalFlag(field.key, values[field.key])}
+            error={errors[field.key]}
           />
         ))}
       </div>

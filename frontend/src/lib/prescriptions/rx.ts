@@ -12,6 +12,31 @@ export type Timing = Schemas["TimingEnum"];
 
 export const FREQUENCIES = ["1-0-0", "0-0-1", "1-0-1", "1-1-1", "SOS"] as const;
 
+/** Doses for morning-afternoon-night (1-0-1, 1/2-0-1, optionally a bedtime dose) or a short schedule
+ * in words (SOS, once a week); the same rule as Django's PrescriptionItemSerializer. */
+const DOSE = String.raw`(?:\d{1,2}(?:\.5)?|½|1/2)`;
+const FREQUENCY_PATTERN = new RegExp(`^${DOSE}(?:-${DOSE}){2,3}$`);
+const FREQUENCY_WORDS = /^[A-Za-z][A-Za-z0-9 ./-]{0,19}$/;
+export const FREQUENCY_MESSAGE =
+  "Write it as morning-afternoon-night (e.g. 1-0-1) or in words (e.g. SOS, once a week).";
+
+export const MAX_DURATION_DAYS = 365;
+
+/** Why a number of days can't be saved (Django's message), or null. Never rounded or capped. */
+export function daysError(raw: string): string | null {
+  const text = raw.trim();
+  if (text === "") return null;
+  const days = Number(text);
+  if (!Number.isInteger(days) || days < 1 || days > MAX_DURATION_DAYS)
+    return `Enter 1 to ${MAX_DURATION_DAYS} days, or leave it empty.`;
+  return null;
+}
+
+export function isFrequency(value: string): boolean {
+  const text = value.trim().replace(/\s+/g, " ");
+  return text === "" || FREQUENCY_PATTERN.test(text) || FREQUENCY_WORDS.test(text);
+}
+
 export const TIMINGS = [
   { value: "BEFORE_FOOD", label: "Before food" },
   { value: "AFTER_FOOD", label: "After food" },

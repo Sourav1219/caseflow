@@ -12,13 +12,14 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input";
 import { api, isApiError } from "@/lib/api";
 import { afterLoginPath, type Me } from "@/lib/auth/roles";
+import { PASSWORD_MAX, PASSWORD_MAX_MESSAGE } from "@/lib/validation";
 
 import { FormAlert } from "./form-alert";
 import { PasswordInput } from "./password-input";
 
 const schema = z.object({
   username_or_email: z.string().trim().min(1, "Enter your username or email."),
-  password: z.string().min(1, "Enter your password."),
+  password: z.string().min(1, "Enter your password.").max(PASSWORD_MAX, PASSWORD_MAX_MESSAGE),
 });
 
 type Values = z.infer<typeof schema>;

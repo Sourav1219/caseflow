@@ -8,8 +8,8 @@
 /* ================================================================================================
    CaseFlow — "Sage and paper", light and dark. The only place raw colour values live.
    Values and variable names are exactly as in the colour-system guide. Fonts (Newsreader + Inter)
-   are self-hosted with next/font in src/app/layout.tsx, which sets --font-heading / --font-body,
-   so the guide's Google Fonts @import line is not needed here.
+   are self-hosted with next/font/local in src/app/layout.tsx (files in src/app/fonts), which sets
+   --font-heading / --font-body, so the guide's font @import line is not needed here.
    ================================================================================================ */
 
 /* ============ LIGHT (default) ============ */
@@ -33,6 +33,10 @@
   --clay: #b4583a; /* fills, dots, large text */
   --clay-text: #a84f33; /* eyebrows, small accent text, links */
   --clay-tint: #f3e4dc;
+  /* Ochre: the brand accent for links, section labels and accents on pine bands (user's choice; clay
+     stays for attention, gaps, markers and data). AA: 5.3 to 6.4:1 on paper, card, mist and its tint. */
+  --ochre: #80570d;
+  --ochre-tint: color-mix(in srgb, var(--ochre) 9%, var(--paper));
 
   /* Text */
   --ink-heading: #1f3a33;
@@ -66,12 +70,23 @@
   --inverse-raised: #2b4c43;
   --on-inverse: #f7f5f0;
   --on-inverse-body: #c3d1c9;
-  --on-inverse-accent: #e8a88f;
+  --on-inverse-accent: #eac277; /* ochre on pine bands: 7.3:1 */
   --on-inverse-line: #36554c;
 
   /* Effects */
   --shadow-card: 0 1px 2px rgba(31, 58, 51, 0.04), 0 12px 32px rgba(31, 58, 51, 0.06);
   --focus-ring: 0 0 0 3px rgba(31, 58, 51, 0.25);
+
+  /* Heat steps (analytics calendar): mixes of sage and pine on the card, no new colours. --heat-ink-N is
+     the text on step N. */
+  --heat-1: color-mix(in oklab, var(--sage) 26%, var(--card));
+  --heat-2: color-mix(in oklab, var(--sage) 58%, var(--card));
+  --heat-3: color-mix(in oklab, var(--sage) 80%, var(--card));
+  --heat-4: var(--pine);
+  --heat-ink-1: var(--ink-heading);
+  --heat-ink-2: var(--ink-heading);
+  --heat-ink-3: var(--ink-heading);
+  --heat-ink-4: var(--paper);
 
   /* Shape */
   --radius-sm: 8px;
@@ -100,6 +115,8 @@
   --clay: #d98c6e;
   --clay-text: #e3a588;
   --clay-tint: #30221c;
+  --ochre: #eac277; /* 10:1 on charcoal */
+  --ochre-tint: color-mix(in srgb, var(--ochre) 12%, var(--card));
   --accent-soft: rgba(163, 201, 180, 0.1); /* tag/chip/active-nav background */
   --accent-text: #a3c9b4; /* text on --accent-soft */
 
@@ -133,12 +150,22 @@
   --inverse-raised: #1f2d28;
   --on-inverse: #edeae2;
   --on-inverse-body: #c2d0c8;
-  --on-inverse-accent: #e09b7f;
+  --on-inverse-accent: #eac277; /* ochre: 9.6:1 */
   --on-inverse-line: #2a3a34;
 
   /* Effects */
   --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 8px 24px rgba(0, 0, 0, 0.35);
   --focus-ring: 0 0 0 3px rgba(163, 201, 180, 0.35);
+
+  /* Heat steps in dark: sage at rising strength, topping out below the pale pine (no bright blocks). */
+  --heat-1: color-mix(in oklab, var(--sage) 12%, var(--card));
+  --heat-2: color-mix(in oklab, var(--sage) 24%, var(--card));
+  --heat-3: color-mix(in oklab, var(--sage) 40%, var(--card));
+  --heat-4: color-mix(in oklab, var(--sage) 78%, var(--card));
+  --heat-ink-1: var(--ink-heading);
+  --heat-ink-2: var(--ink-heading);
+  --heat-ink-3: var(--ink-heading);
+  --heat-ink-4: var(--paper);
 }
 
 /* ============ shadcn / app tokens, mapped onto the guide's variables ============
@@ -215,6 +242,8 @@
   --color-clay: var(--clay);
   --color-clay-text: var(--clay-text);
   --color-clay-tint: var(--clay-tint);
+  --color-ochre: var(--ochre);
+  --color-ochre-tint: var(--ochre-tint);
   --color-accent-soft: var(--accent-soft);
   --color-accent-text: var(--accent-text);
   --color-ink-heading: var(--ink-heading);
@@ -395,7 +424,50 @@
   --animate-check: cf-draw 0.5s 0.25s cubic-bezier(0.65, 0, 0.35, 1) both;
   --animate-pop: cf-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
   --animate-alert-pulse: cf-alert-pulse 2.4s ease-in-out infinite;
+  --animate-cell-in: cf-cell-in 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-grow-x: cf-grow-x 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
 
+  /* Analytics: day squares and dots settle in once; bars grow from their baseline once. */
+  @keyframes cf-cell-in {
+    from {
+      opacity: 0;
+      transform: scale(0.7);
+    }
+  }
+  /* A path drawn with pathLength=1 and stroke-dasharray: 1 traces itself once. */
+  @keyframes cf-trace {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  /* Reveal left to right (e.g. a trace in a stretched SVG, where dash-offset drawing fails). */
+  @keyframes cf-wipe {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+    to {
+      clip-path: inset(0 0 0 0);
+    }
+  }
+  /* A scale needle slides in from zero to its inline left position. */
+  @keyframes cf-needle {
+    from {
+      left: 0;
+    }
+  }
+  @keyframes cf-grow-y {
+    from {
+      transform: scaleY(0);
+    }
+  }
+  @keyframes cf-grow-x {
+    from {
+      transform: scaleX(0);
+    }
+  }
   @keyframes cf-word-in {
     from {
       opacity: 0;
@@ -594,6 +666,118 @@
   }
   @page {
     margin: 14mm;
+  }
+}
+
+/* ---------------------------------------------------------------------------------------------
+   Public pages (landing and /about, `.landing-accent` on the marketing layout's wrapper): ochre takes
+   every role clay has there, fills included (the heart's specks, the dashes above the figures), plus a
+   few landing details. In the app, ochre is only the brand accent (links, section labels, accents on
+   pine bands) and clay keeps its meanings (attention, gaps, markers, data). Clay and pine are both dark
+   mid-tones (2.6:1 between them), which is why clay beside pine type nearly merged. Ochre must never
+   be used for a status: it sits near the "waiting" status colour. Design record: docs/design/README.md.
+   --------------------------------------------------------------------------------------------- */
+.landing-accent {
+  --clay: var(--ochre);
+  --clay-text: var(--ochre);
+  --clay-tint: var(--ochre-tint);
+}
+/* The hero's italic word is set in ochre, with an ochre underline drawn once beneath it. */
+.landing-accent #hero-title .italic {
+  position: relative;
+  color: var(--ochre);
+}
+.landing-accent #hero-title .italic::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0.04em;
+  bottom: 0.02em;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ochre);
+  transform-origin: left;
+  animation: accent-underline 0.9s 1.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes accent-underline {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+/* Chips carry the ochre tint, and the step timeline is drawn in ochre instead of sage. */
+.landing-accent :is(section[aria-labelledby="hero-title"] [data-slot="badge"], #how-it-works, #portals) {
+  --accent-text: var(--ochre);
+  --accent-soft: var(--ochre-tint);
+}
+.landing-accent #how-it-works {
+  --sage: var(--ochre);
+}
+.landing-accent #portals .bg-accent-soft.text-accent-text {
+  border: 1px solid color-mix(in srgb, var(--ochre) 30%, transparent);
+}
+.landing-accent section[aria-labelledby="hero-title"] [data-variant="outline"] [data-icon="inline-end"] {
+  color: var(--ochre);
+}
+/* A short rule before each section's eyebrow, and above each figure in the numbers strip. */
+.landing-accent :is(#how-it-works, #features, #portals, #preview) p.text-clay-text::before {
+  content: "";
+  display: inline-block;
+  inline-size: 20px;
+  block-size: 1px;
+  margin-inline-end: 9px;
+  vertical-align: 0.24em;
+  background: currentColor;
+}
+.landing-accent section[aria-label="CaseFlow in numbers"] li::before {
+  content: "";
+  inline-size: 28px;
+  block-size: 2px;
+  margin-bottom: 0.5rem;
+  border-radius: 1px;
+  background: var(--ochre);
+}
+
+/* Dashboard banner drawings (components/dashboard/banner-art.tsx, sage-sprig.tsx): the endless sway,
+   leaf flutter and drifting pollen run as CSS loops. As motion JS loops they rewrote SVG attributes
+   every frame (a style recalc and a layout per frame, ~15% CPU on an idle dashboard). Timing comes from
+   inline animation-delay / animation-duration and the swing angle from --swing. */
+.cf-swing {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: cf-swing 6s ease-in-out 2s infinite alternate both;
+}
+.cf-swing-center {
+  transform-origin: 50% 50%;
+}
+[data-paused] :is(.cf-swing, .cf-pollen) {
+  animation-play-state: paused; /* TodayBanner sets data-paused while the drawing is off screen */
+}
+@keyframes cf-swing {
+  from {
+    transform: rotate(calc(-1 * var(--swing, 1deg)));
+  }
+  to {
+    transform: rotate(var(--swing, 1deg));
+  }
+}
+.cf-pollen {
+  opacity: 0;
+  animation: cf-pollen 10s ease-out 2s infinite both;
+}
+@keyframes cf-pollen {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  50% {
+    opacity: 0.8;
+    transform: translate(8px, -80px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-4px, -110px);
   }
 }
 

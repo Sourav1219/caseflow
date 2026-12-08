@@ -30,11 +30,13 @@ class PrivateNotesTests(APITestBase):
         data = VisitDetailSerializer(self.visit, context={"request": request}).data
         self.assertEqual(data["doctor_private_notes"], "Suspect anxiety; do not share.")
 
-    def test_doctor_and_admin_see_private_notes(self) -> None:
-        for user in (self.doctor, self.admin):
-            self.auth(user)
-            response = self.client.get(reverse("visit-detail", args=[self.visit.pk]))
-            self.assertEqual(response.data["doctor_private_notes"], "Suspect anxiety; do not share.")
+    def test_doctor_sees_private_notes_admin_sees_no_visits(self) -> None:
+        self.auth(self.doctor)
+        response = self.client.get(reverse("visit-detail", args=[self.visit.pk]))
+        self.assertEqual(response.data["doctor_private_notes"], "Suspect anxiety; do not share.")
+        self.auth(self.admin)  # the admin runs the clinic but reads no medical records
+        response = self.client.get(reverse("visit-detail", args=[self.visit.pk]))
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
 
 class VisitRoleTests(APITestBase):
@@ -65,10 +67,12 @@ class VisitRoleTests(APITestBase):
         response = self.client.patch(reverse("visit-detail", args=[self.visit.pk]), {"advice": "Rest"})
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_any_doctor_can_edit_a_draft(self) -> None:
-        self.auth(self.doctor2)
-        response = self.client.patch(reverse("visit-detail", args=[self.visit.pk]), {"advice": "Rest"})
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+    def test_only_the_visits_doctor_edits_it(self) -> None:
+        url = reverse("visit-detail", args=[self.visit.pk])
+        self.auth(self.doctor2)  # a colleague's draft is invisible to another doctor
+        self.assertEqual(self.client.patch(url, {"advice": "Rest"}).status_code, status.HTTP_404_NOT_FOUND)
+        self.auth(self.doctor)
+        self.assertEqual(self.client.patch(url, {"advice": "Rest"}).status_code, status.HTTP_200_OK)
 
 
 class NestedAutosaveTests(APITestBase):
@@ -181,6 +185,8 @@ class VisitStartTests(APITestBase):
         self.assertTrue(AuditLog.objects.filter(action="VIEW", model_name="cases.Visit").exists())
 
     def test_doctor_creating_a_visit_starts_it_and_sets_doctor(self) -> None:
+        self.patient.created_by = self.doctor2  # one of Dr 2's own patients
+        self.patient.save(update_fields=["created_by"])
         self.auth(self.doctor2)
         response = self.client.post(reverse("visit-list"), {"patient": self.patient.pk, "visit_type": "NEW"})
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)

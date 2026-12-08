@@ -1,6 +1,6 @@
 /**
- * Sidebar / portal navigation per role. The top bar's title and breadcrumbs, and the placeholder
- * section pages, are generated from this too. Later phases add real pages at these paths.
+ * Sidebar / portal navigation per role. The top bar's title and breadcrumbs and the command menu's
+ * page list are generated from this too.
  */
 import {
   CalendarDaysIcon,
@@ -27,10 +27,8 @@ export interface NavItem {
   href: string;
   label: string;
   icon: LucideIcon;
-  /** One line used by the placeholder page. */
+  /** One line about the page (also searched by the command menu). */
   about: string;
-  /** Has its own page, so the placeholder route doesn't generate it. */
-  built?: boolean;
 }
 
 /** Remembers whether the sidebar is collapsed (read by the server, written by the browser). */
@@ -44,28 +42,24 @@ export const NAV: Record<Role, NavItem[]> = {
       label: "Queue",
       icon: ListOrderedIcon,
       about: "Patients waiting for you today.",
-      built: true,
     },
     {
       href: "/doctor/patients",
-      label: "Patients",
+      label: "My patients",
       icon: UsersIcon,
-      about: "Search and open patient records.",
-      built: true,
+      about: "Patients booked with you, seen by you or registered by you.",
     },
     {
       href: "/doctor/drafts",
       label: "Drafts",
       icon: NotebookPenIcon,
       about: "Visits you haven't completed.",
-      built: true,
     },
     {
       href: "/doctor/appointments",
       label: "Appointments",
       icon: CalendarDaysIcon,
       about: "Your booked appointments.",
-      built: true,
     },
   ],
   RECEPTIONIST: [
@@ -80,38 +74,39 @@ export const NAV: Record<Role, NavItem[]> = {
       label: "Queue",
       icon: ListOrderedIcon,
       about: "Check patients in and record vitals.",
-      built: true,
     },
     {
       href: "/reception/patients",
       label: "Patients",
       icon: UsersIcon,
       about: "Find and update patient details.",
-      built: true,
     },
     {
       href: "/reception/new-patient",
       label: "New patient",
       icon: UserPlusIcon,
       about: "Register a new patient.",
-      built: true,
     },
     {
       href: "/reception/appointments",
       label: "Appointments",
       icon: CalendarDaysIcon,
       about: "Book and reschedule.",
-      built: true,
     },
   ],
   ADMIN: [
     { href: "/admin", label: "Dashboard", icon: LayoutDashboardIcon, about: "The clinic at a glance." },
-    { href: "/admin/staff", label: "Staff", icon: UserCogIcon, about: "Doctor and receptionist accounts." },
+    {
+      href: "/admin/staff",
+      label: "Staff",
+      icon: UserCogIcon,
+      about: "Doctor and receptionist accounts.",
+    },
     {
       href: "/admin/clinic-settings",
       label: "Clinic settings",
       icon: SettingsIcon,
-      about: "Name, address and hours.",
+      about: "Name, logo, address and hours.",
     },
     {
       href: "/admin/audit-log",
@@ -123,8 +118,13 @@ export const NAV: Record<Role, NavItem[]> = {
       href: "/admin/patients",
       label: "Patients",
       icon: UsersIcon,
-      about: "Read-only patient records.",
-      built: true,
+      about: "Patient details, archive and delete (no medical records).",
+    },
+    {
+      href: "/admin/appointments",
+      label: "Appointments",
+      icon: CalendarDaysIcon,
+      about: "The clinic's diary: book, move, check in or cancel.",
     },
   ],
   PATIENT: [
@@ -134,35 +134,30 @@ export const NAV: Record<Role, NavItem[]> = {
       label: "Visits",
       icon: ClipboardListIcon,
       about: "Your past consultations.",
-      built: true,
     },
     {
       href: "/portal/prescriptions",
       label: "Prescriptions",
       icon: PillIcon,
       about: "What you were prescribed.",
-      built: true,
     },
     {
       href: "/portal/documents",
       label: "Documents",
       icon: FolderIcon,
       about: "Reports and uploads.",
-      built: true,
     },
     {
       href: "/portal/appointments",
       label: "Appointments",
       icon: CalendarDaysIcon,
       about: "Upcoming and past visits.",
-      built: true,
     },
     {
       href: "/portal/profile",
       label: "Profile",
       icon: UserRoundIcon,
       about: "Your contact details.",
-      built: true,
     },
   ],
 };
@@ -171,13 +166,14 @@ export const NAV: Record<Role, NavItem[]> = {
 const EXTRA_TITLES: Record<string, { label: string; icon: LucideIcon }> = {
   "/profile": { label: "Profile", icon: FileTextIcon },
   "/doctor/new-patient": { label: "New patient", icon: UserPlusIcon },
+  "/admin/new-patient": { label: "New patient", icon: UserPlusIcon },
   "/portal/book": { label: "Book appointment", icon: CalendarDaysIcon },
 };
 
 /** Pages that live outside the sidebar's sections, matched by pattern. */
 const PATTERN_TITLES: { pattern: RegExp; label: string }[] = [
   { pattern: /^\/doctor\/visits\/\d+$/, label: "Case" },
-  { pattern: /^\/admin\/visits\/\d+$/, label: "Visit" },
+  { pattern: /^\/admin\/lab(\/|$)/, label: "Dashboard lab" }, // dev-only design demos
 ];
 
 /** The nav item for this path: the longest matching href ("/doctor" only matches itself). */
@@ -204,16 +200,4 @@ export function pageTitle(role: Role, pathname: string): string {
     PATTERN_TITLES.find((entry) => entry.pattern.test(pathname))?.label ??
     "CaseFlow"
   );
-}
-
-/** Slugs of the one-level section pages under a role's home (for generateStaticParams). */
-export function sectionSlugs(role: Role): string[] {
-  return NAV[role]
-    .slice(1)
-    .filter((item) => !item.built)
-    .map((item) => item.href.slice(ROLE_HOME[role].length + 1));
-}
-
-export function sectionItem(role: Role, slug: string): NavItem | undefined {
-  return NAV[role].find((item) => item.href === `${ROLE_HOME[role]}/${slug}`);
 }

@@ -2,6 +2,7 @@
 from datetime import timedelta
 from pathlib import Path
 
+import dj_database_url
 from decouple import Csv, config
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -35,10 +36,13 @@ INSTALLED_APPS = [
     "apps.documents",
     "apps.portal",
     "apps.audit",
+    "apps.analytics",
+    "apps.search",
 ]
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",  # serves /static/ (admin, Swagger) under gunicorn
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -68,16 +72,21 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": config("DB_NAME", default="caseflow_db"),
-        "USER": config("DB_USER", default="caseflow_user"),
-        "PASSWORD": config("DB_PASSWORD"),
-        "HOST": config("DB_HOST", default="localhost"),
-        "PORT": config("DB_PORT", default="5432"),
+# DATABASE_URL (e.g. Render PostgreSQL's internal URL) wins; otherwise the DB_* values from .env.
+DATABASE_URL = config("DATABASE_URL", default="")
+if DATABASE_URL:
+    DATABASES = {"default": dj_database_url.parse(DATABASE_URL, conn_max_age=600, conn_health_checks=True)}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": config("DB_NAME", default="caseflow_db"),
+            "USER": config("DB_USER", default="caseflow_user"),
+            "PASSWORD": config("DB_PASSWORD"),
+            "HOST": config("DB_HOST", default="localhost"),
+            "PORT": config("DB_PORT", default="5432"),
+        }
     }
-}
 
 AUTH_USER_MODEL = "accounts.User"
 
@@ -95,6 +104,10 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
@@ -111,7 +124,8 @@ REST_FRAMEWORK = {
         "rest_framework.filters.SearchFilter",
         "rest_framework.filters.OrderingFilter",
     ],
-    "DEFAULT_THROTTLE_RATES": {"login": "5/min"},
+    # password: change-password per user, so a stolen session can't guess the current password.
+    "DEFAULT_THROTTLE_RATES": {"login": "5/min", "signup": "10/hour", "password": "5/min"},
     # How many proxies sit in front of Django and append to X-Forwarded-For (Next.js dev server = 1;
     # production behind Vercel + Render's load balancer = 2). Used for throttling and audit IPs.
     "NUM_PROXIES": config("TRUSTED_PROXY_COUNT", default=1, cast=int),
@@ -126,6 +140,9 @@ SIMPLE_JWT = {
     "ROTATE_REFRESH_TOKENS": True,
     "BLACKLIST_AFTER_ROTATION": True,
     "UPDATE_LAST_LOGIN": True,
+    # Tokens carry a hash of the password, so changing or resetting it ends every other session at once
+    # (not only when their 15-minute access cookie runs out; audit P-08).
+    "CHECK_REVOKE_TOKEN": True,
 }
 
 # JWTs live in httpOnly cookies (never in localStorage). Both use path "/" so Next.js server code
@@ -143,6 +160,7 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB per document
 
 # Where the web app is reached from outside: the QR code on a prescription links here.
 FRONTEND_URL = config("FRONTEND_URL", default="http://localhost:3000")
+
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "CaseFlow API",
@@ -180,6 +198,8 @@ SPECTACULAR_SETTINGS = {
         {"name": "Clinic", "description": "Clinic settings"},
         {"name": "Portal", "description": "The signed-in patient's own record"},
         {"name": "Audit", "description": "Audit trail (admin)"},
+        {"name": "Analytics", "description": "Dashboard numbers (admin: clinic, doctor: own)"},
+        {"name": "Search", "description": "Global search for the command palette (staff)"},
         {"name": "System", "description": "Health check"},
     ],
 }

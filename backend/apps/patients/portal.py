@@ -26,6 +26,30 @@ def generate_temp_password() -> str:
             return password
 
 
+def login_email(patient: Patient, user: User) -> str:
+    """The email the portal login signs in with: the patient's, unless another account already uses it
+    (a relative's shared email, or a staff member's). Sign-in by email needs exactly one account per
+    email, so the login is left without one then; the patient ID still works."""
+    email = patient.email.strip().lower()
+    if not email or User.objects.filter(email__iexact=email).exclude(pk=user.pk).exists():
+        return ""
+    return email
+
+
+def sync_login(patient: Patient) -> None:
+    """After an edit: the portal login carries the patient's current name and email."""
+    user = patient.user
+    if user is None:
+        return
+    values = {"first_name": patient.first_name, "last_name": patient.last_name,
+              "email": login_email(patient, user)}
+    changed = [name for name, value in values.items() if getattr(user, name) != value]
+    for name in changed:
+        setattr(user, name, values[name])
+    if changed:
+        user.save(update_fields=changed)
+
+
 @transaction.atomic
 def issue_portal_login(patient: Patient) -> str:
     """Give `patient` a portal login (or reset the existing one) and return the temporary password."""
@@ -41,7 +65,7 @@ def issue_portal_login(patient: Patient) -> str:
     password = generate_temp_password()
     user.first_name = patient.first_name
     user.last_name = patient.last_name
-    user.email = patient.email
+    user.email = login_email(patient, user)
     user.must_change_password = True
     user.set_password(password)
     user.save()

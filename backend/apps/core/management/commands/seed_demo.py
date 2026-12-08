@@ -132,8 +132,22 @@ class Command(BaseCommand):
             "--logins", action="store_true",
             help="Only create or reset the demo logins; patients, visits and settings are not touched.",
         )
+        parser.add_argument(
+            "--if-empty", action="store_true",
+            help="Do nothing (and succeed) when patients already exist: for seeding at start-up, where "
+                 "Render's free plan has no shell (Dockerfile, SEED_DEMO=1).",
+        )
+        parser.add_argument(
+            "--demo-site", action="store_true",
+            help="Outside development: confirm this deployment holds demo data only (its logins share a "
+                 "public password).",
+        )
 
     def handle(self, *args: Any, **options: Any) -> None:
+        if not settings.DEBUG and not options["demo_site"]:
+            # A real clinic must never get the demo accounts, one of them a superuser (audit D03).
+            raise CommandError("This isn't a development server. seed_demo creates logins with a public "
+                               "password; add --demo-site only if this deployment is a demo with no real patients.")
         if options["reset"] and not settings.DEBUG:
             raise CommandError("--reset is only allowed with DEBUG=True (it deletes all clinical data).")
         if options["logins"]:
@@ -141,6 +155,9 @@ class Command(BaseCommand):
                 raise CommandError("Use either --logins or --reset, not both.")
             if not settings.DEBUG:
                 raise CommandError("--logins is only allowed with DEBUG=True (the demo password is public).")
+        elif options["if_empty"] and Patient.objects.exists():
+            self.stdout.write("Demo data already there; nothing to do.")
+            return
         elif not options["reset"] and Patient.objects.exists():
             raise CommandError("Patients already exist. Run `python manage.py seed_demo --reset` to wipe and reseed.")
 

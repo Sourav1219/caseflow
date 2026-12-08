@@ -19,9 +19,9 @@ CaseFlow is a clinic web app for general-medicine patient case taking (structure
 ## Setup
 
 ### 1. Database (once)
-Edit the password in `backend/create_db.sql`, then run it as a PostgreSQL superuser:
+Run it as a PostgreSQL superuser, choosing the database password on the command line (it is never stored in the file):
 ```bash
-psql -U postgres -f backend/create_db.sql
+psql -U postgres -v db_password='choose-a-password' -f backend/create_db.sql
 ```
 It creates user `caseflow_user`, database `caseflow_db`, and the grants Django needs (including on schema `public`, required on PostgreSQL 15+).
 
@@ -34,7 +34,7 @@ source .venv/bin/activate          # macOS / Linux
 pip install -r requirements.txt
 cp .env.example .env               # Windows: Copy-Item .env.example .env
 ```
-Edit `backend/.env`: set `DJANGO_SECRET_KEY` and `DB_PASSWORD` (same password as in `create_db.sql`). Then:
+Edit `backend/.env`: set `DJANGO_SECRET_KEY` and `DB_PASSWORD` (the password you chose above). Then:
 ```bash
 python manage.py migrate
 python manage.py createsuperuser
@@ -125,7 +125,7 @@ python manage.py shell -c "from apps.accounts.models import User; User.objects.c
 Registering a patient (`POST patients/`) also creates their portal account: the username is the
 patient ID and the response carries `temp_password` **once** (only its hash is stored). Allergies can
 be sent with that first request; afterwards only doctors change them. Reception or admin can issue a
-new temporary password. Apart from the two demo patient logins below, seeded patients have none until one is issued.
+new temporary password (not for archived patients). Apart from the two demo patient logins below, seeded patients have none until one is issued.
 
 Every error has the shape `{"detail": "message", "errors": {"field": ["message"]}}`. Nested fields
 use dotted paths, e.g. `chief_complaints.0.complaint`.
@@ -137,30 +137,32 @@ R = read, W = create/update, — = no access. Lists are paginated (`?page=`, `?p
 |---|---|---|---|---|
 | `POST auth/login/`, `auth/logout/`, `auth/refresh/`, `GET auth/csrf/` | ✓ | ✓ | ✓ | ✓ |
 | `GET auth/me/`, `POST auth/change-password/` | ✓ | ✓ | ✓ | ✓ |
-| `patients/` (search `patient_id`, name, phone; filter `gender`, `blood_group`, `age_min/max`, `created_after/before`; order incl. `last_visit`) | RW | RW | R | — |
-| `GET patients/check-duplicate/?phone=&name=&dob=`, `GET patients/{id}/last-vitals/` | R | R | R | — |
+| `patients/` (search `patient_id`, name, phone; filter `gender`, `blood_group`, `age_min/max`, `created_after/before`; order incl. `last_visit`; the admin's responses leave out `allergies`, `blood_group`, `has_allergy`, `last_visit`, and the admin lists active records or `?archived=true`) | RW | RW | RW | — |
+| `DELETE patients/{id}/` (only without visits or documents, else 409; bookings and portal login go too), `POST patients/{id}/archive/`, `POST patients/{id}/restore/` | — | — | W | — |
+| `GET patients/check-duplicate/?phone=&name=&dob=` | R | R | R | — |
+| `GET patients/{id}/last-vitals/` | R | R | — | — |
 | `POST patients/{id}/reset-portal-password/` | — | W | W | — |
 | `GET patients/{id}/photo/` (the only way to read a photo) | R | R | R | own |
-| `patients/{id}/allergies/` | RW | R | R | — |
-| `patients/{id}/conditions/`, `surgeries/`, `family-history/`, `medications/`, `immunizations/` | RW | — | R | — |
-| `patients/{id}/social-history/` (GET / PUT / PATCH) | RW | — | R | — |
-| `visits/` (filter `patient`, `doctor`, `status`, `date_after/before`; PATCH saves nested sections) | RW | — | R | — |
+| `patients/{id}/allergies/` | RW | R | — | — |
+| `patients/{id}/conditions/`, `surgeries/`, `family-history/`, `medications/`, `immunizations/` | RW | — | — | — |
+| `patients/{id}/social-history/` (GET / PUT / PATCH) | RW | — | — | — |
+| `visits/` (filter `patient`, `doctor`, `status`, `date_after/before`; PATCH saves nested sections) | RW | — | — | — |
 | `POST patients/{id}/visits/start/` (today's draft for this patient and doctor, else a new one: 200 / 201) | W | — | — | — |
 | `GET visits/drafts/` (the signed-in doctor's open drafts, with `steps_done`) | R | — | — | — |
-| `visits/{id}/history/` (GET / PUT: the patient's past, family, social history and medications; PUT also snapshots it on the visit) | RW | — | R | — |
+| `visits/{id}/history/` (GET / PUT: the patient's past, family, social history and medications; PUT also snapshots it on the visit) | RW | — | — | — |
 | `POST visits/{id}/complete/` (needs vitals, a chief complaint and a diagnosis, else 400 with `missing`; then read-only, edits return 409) | W | — | — | — |
-| `visits/{id}/vitals/` (GET / PUT / PATCH) | RW | RW | R | — |
-| `GET patients/{id}/visits/` (completed visits, newest first, compact) | R | — | R | — |
+| `visits/{id}/vitals/` (GET / PUT / PATCH) | RW | RW | — | — |
+| `GET patients/{id}/visits/` (completed visits, newest first, compact) | R | — | — | — |
 | `POST patients/{id}/visits/follow-up/` (draft follow-up of the latest completed visit, complaints marked Same: 200 / 201; 400 if none) | W | — | — | — |
-| `GET visits/compare/?a=&b=` (both visits and the differences, older first; 400 if different patients) | R | — | R | — |
-| `GET patients/{id}/vitals-history/` (BP, pulse, weight, BMI, SpO₂ over time) | R | R | R | — |
-| `prescriptions/` (items nested) | RW | — | R | — |
+| `GET visits/compare/?a=&b=` (both visits and the differences, older first; 400 if different patients) | R | — | — | — |
+| `GET patients/{id}/vitals-history/` (BP, pulse, weight, BMI, SpO₂ over time) | R | R | — | — |
+| `prescriptions/` (items nested) | RW | — | — | — |
 | `prescription-templates/` (own only) | RW | — | — | — |
-| `GET prescriptions/{id}/pdf/` (A4 PDF; each request is audited as an export; patients only for completed visits) | R | — | R | own |
+| `GET prescriptions/{id}/pdf/` (A4 PDF; each request is audited as an export; patients only for completed visits) | R | — | — | own |
 | `POST prescriptions/{id}/apply-template/` (adds the template's medicines not already there) | W | — | — | — |
 | `GET verify/{token}/` (QR check: valid, clinic, date, patient initials, doctor; nothing medical) | public | public | public | public |
 | `drugs/` (search `name`) | R | R | RW | — |
-| `documents/` (multipart; pdf/jpg/jpeg/png/webp, max 10 MB), `documents/{id}/download/`, `documents/{id}/thumbnail/` (images) | RW | RW | RW | — |
+| `documents/` (multipart; pdf/jpg/jpeg/png/webp, max 10 MB), `documents/{id}/download/`, `documents/{id}/thumbnail/` (images) | RW | RW | — | — |
 | `appointments/` (filter `date`, `date_after/before`, `doctor`, `status`, `patient`; no delete; status changes follow the transition map) | RW | RW | RW | — |
 | `GET appointments/slots/?doctor=&date=` (free slots: schedule minus bookings and past times) | R | R | R | — |
 | `POST appointments/{id}/transition/` `{to}` (REQUESTED→CONFIRMED/CANCELLED, CONFIRMED→CHECKED_IN/CANCELLED/NO_SHOW, CHECKED_IN→IN_CONSULTATION/CANCELLED/NO_SHOW, IN_CONSULTATION→COMPLETED; check-in only on the day; IN_CONSULTATION and COMPLETED by the patient's doctor; else 400/403) | W | W | W | — |
@@ -171,12 +173,16 @@ R = read, W = create/update, — = no access. Lists are paginated (`?page=`, `?p
 | `portal/documents/` (list, upload, delete own uploads only), `documents/{id}/download/`, `thumbnail/` | — | — | — | own |
 | `portal/appointments/` (list, request → REQUESTED), `POST portal/appointments/{id}/cancel/` (before check-in), `GET portal/doctors/`, `GET portal/slots/` | — | — | — | own |
 | `doctors/` (active doctors with schedules, for booking) | R | R | R | — |
-| `staff/`, `staff/{id}/deactivate/`, `staff/{id}/activate/` | — | — | RW | — |
-| `clinic-settings/` (GET / PUT / PATCH) | R | R | RW | R |
-| `audit-logs/` (filter `user`, `patient`, `action`, `date_after/before`) | — | — | R | — |
+| `staff/` (doctors carry `doctor_profile` and `schedules`: weekly shifts, replaced as a whole, no overlaps), `staff/{id}/deactivate/`, `staff/{id}/activate/`, `POST staff/{id}/reset-password/` (temporary password, shown once), `DELETE staff/{id}/` (only accounts never used, else 409) | — | — | RW | — |
+| `clinic-settings/` (GET / PUT / PATCH; `logo` upload is multipart, `null` removes it) | R | R | RW | R |
+| `GET clinic-settings/logo/` (the logo image; `logo_url` points here) | R | R | R | R |
+| `audit-logs/` (filter `user`, `username`, `patient`, `patient_code`, `action`, `date_after/before`) | — | — | R | — |
+| `GET analytics/overview/?from=&to=` (default last 30 days, max 366: totals, visits per day new/follow-up, top 10 complaints and diagnoses, gender, age bands, per doctor; aggregates only; a doctor gets only their own) | R (own) | — | R | — |
+| `GET search/?q=` (at least 2 characters, 5 per group: patients by ID/name/phone, visits by diagnosis for doctors only, today's and upcoming appointments) | R | R | R | — |
 | `health/` | public | public | public | public |
 
-`doctor_private_notes` is only ever returned to doctors and admins.
+`doctor_private_notes` is only ever returned to doctors. The admin manages accounts, patient details, appointments, settings and the audit log, but gets no medical data (403 on every medical endpoint).
+The `seed_demo` admin is also a Django superuser, so Django admin (`:8000/admin/`) still shows everything: that is the technical back office, not a clinic role.
 
 ### Appointment status → visit
 - **CHECKED_IN**: a DRAFT visit is created (its id appears as `visit_id` on the appointment), so
@@ -193,6 +199,7 @@ pnpm lint             # ESLint (no `any` allowed)
 pnpm typecheck        # next typegen + tsc --noEmit
 pnpm format           # Prettier (with Tailwind class sorting); pnpm format:check to only verify
 pnpm gen:api          # regenerate src/types/api.d.ts from the running Django (http://localhost:8000/api/schema/)
+pnpm test:e2e         # Playwright smoke test per role (needs both servers and seed_demo data; PW_CHANNEL=chrome for installed Chrome)
 ```
 - **Design reference:** http://localhost:3000/ui (development only; a 404 in production). Switch Light / Dark and check every block.
 - **Theme:** all colours live in `src/app/globals.css` ("Sage and paper", light + dark). Use Tailwind classes such as `bg-primary`, `bg-paper`, `text-ink-heading`, `bg-alert`; never hard-code a colour. Flat colour and 1px borders only (no gradients, glows or glass).
@@ -206,7 +213,7 @@ pnpm gen:api          # regenerate src/types/api.d.ts from the running Django (h
 - **Patient screens:** `src/components/patients/` is shared by reception, doctors and (read-only) admins; what each role sees comes from `src/lib/patients/access.ts`.
 - **Case wizard:** `/doctor/visits/{id}` (`src/components/visits/`, reference data in `src/lib/visits/clinical.ts`). Start it from a patient's profile ("Start case") or resume from Drafts. Each step autosaves its own section 1.5 s after the last change (Ctrl+S saves now; Ctrl+→ / Ctrl+← change step). Voice dictation needs a browser with the Web Speech API (Chrome, Edge, Safari); elsewhere the mic button is hidden.
 - **Visits and follow-ups:** a patient's **Visits** tab is a timeline; tick two visits to compare them. "Open record" shows the read-only case sheet, which prints cleanly (private notes are not printed). **Start follow-up** opens a five-step wizard (Vitals, Progress, Examination, Diagnosis, Review). The Overview tab charts blood pressure, weight and SpO₂.
-- **Prescriptions:** built in the plan step of both wizards (catalogue search or free text, frequency and duration chips, templates, allergy name warnings). After completing a visit the PDF opens with Download, Print and WhatsApp (a message pointing to the portal; no file is sent). The printed QR code opens `/verify/<token>`; set `FRONTEND_URL` in `backend/.env` to the address the app is reached at, otherwise it points to `localhost`.
+- **Prescriptions:** built in the plan step of both wizards (catalogue search or free text, frequency and duration chips, templates, allergy name warnings). After completing a visit the PDF opens with Download and Print. The printed QR code opens `/verify/<token>`; set `FRONTEND_URL` in `backend/.env` to the address the app is reached at, otherwise it points to `localhost`.
 - **Documents:** a patient's **Documents** tab takes drag-and-drop uploads (PDF/JPG/PNG/WEBP, 10 MB), with preview and delete. Logo and doctor signature on the PDF are uploaded in Django admin.
 - **Appointments and queue:** reception's **Appointments** page has a day view (a column per doctor; dashed cells are free, click to book) and a week view, with portal requests listed under "To confirm". The **Queue** board (Booked → Waiting → In consultation → Done) refreshes every 15 s, takes walk-ins and vitals. Doctors use **Queue** → "Call next", which starts the consultation and opens the case.
 - **Patient portal:** home with the next appointment and the last visit, visits, prescriptions (PDF), documents (upload your own), booking (doctor → day → time → reason, confirmed by the clinic) and profile. Another patient's records are always "not found".
@@ -219,3 +226,9 @@ cd backend && python manage.py test apps
 
 ## Database diagram
 See [backend/docs/erd.md](backend/docs/erd.md) (Mermaid, renders on GitHub).
+
+## Deployment and viva
+- Production: Django on Render (Docker, PostgreSQL) + Next.js on Vercel, step by step in
+  [`docs/DEPLOY.md`](docs/DEPLOY.md) (`render.yaml`, `backend/Dockerfile`, env vars, the temporary free disk).
+  `DJANGO_SETTINGS_MODULE=config.settings.prod python manage.py check --deploy` is clean.
+- Viva notes: architecture diagram, demo logins and a 10-minute demo script in [`docs/VIVA.md`](docs/VIVA.md).

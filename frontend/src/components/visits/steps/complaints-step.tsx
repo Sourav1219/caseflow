@@ -9,6 +9,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { LIST_LIMITS } from "@/lib/validation";
 import { COMPLAINT_SUGGESTIONS, DURATION_UNITS } from "@/lib/visits/clinical";
 import type { DurationUnit, VisitDetail } from "@/lib/visits/types";
 
@@ -28,6 +29,20 @@ const newKey = () => `c${Date.now().toString(36)}${(counter += 1)}`;
 
 const blankRow = (): Row => ({ key: newKey(), complaint: "", duration: "", unit: "DAYS" });
 
+const MAX_DURATION = 999;
+
+/** Why a duration can't be saved (Django's messages), or null. Never rounded or dropped (audit VAL-05:
+ * 0 used to be saved as "no duration" while the box still showed 0). */
+export function durationError(raw: string): string | null {
+  const text = raw.trim();
+  if (text === "") return null;
+  const value = Number(text);
+  if (!Number.isInteger(value)) return "Enter a whole number.";
+  if (value < 1) return "Enter 1 or more, or leave it empty.";
+  if (value > MAX_DURATION) return `Enter ${MAX_DURATION} or less.`;
+  return null;
+}
+
 export function ComplaintsStep({
   visit,
   title = "Chief complaints",
@@ -39,9 +54,11 @@ export function ComplaintsStep({
   description?: string;
   startEmpty?: boolean;
 }) {
-  const { schedule } = useAutosave();
+  const { schedule, hold, recall } = useAutosave();
   const save = useSaveVisit(visit.id);
   const [rows, setRows] = useState<Row[]>(() => {
+    const kept = recall<Row[]>("chief_complaints"); // held back last time: it couldn't be saved
+    if (kept) return kept;
     const saved = (visit.chief_complaints ?? []).map((item) => ({
       key: newKey(),
       complaint: item.complaint,
@@ -53,10 +70,17 @@ export function ComplaintsStep({
 
   const commit = (next: Row[]) => {
     setRows(next);
+    const invalid = next.filter((row) => row.complaint.trim() && durationError(row.duration));
+    if (invalid.length) {
+      const names = invalid.map((row) => row.complaint.trim()).join(", ");
+      hold("chief_complaints", `Complaints: check how long for ${names}.`, next);
+      return;
+    }
+    hold("chief_complaints", null);
     const payload = next
       .filter((row) => row.complaint.trim())
       .map((row) => {
-        const value = row.duration.trim() ? Math.max(0, Math.round(Number(row.duration))) : null;
+        const value = row.duration.trim() ? Number(row.duration) : null;
         return {
           complaint: row.complaint.trim(),
           duration_value: value,
@@ -74,7 +98,18 @@ export function ComplaintsStep({
       title={title}
       description={description}
       action={
-        <Button type="button" size="sm" variant="outline" onClick={() => setRows([...rows, blankRow()])}>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={rows.length >= LIST_LIMITS.chiefComplaints}
+          title={
+            rows.length >= LIST_LIMITS.chiefComplaints
+              ? `${LIST_LIMITS.chiefComplaints} complaints is the most`
+              : undefined
+          }
+          onClick={() => setRows([...rows, blankRow()])}
+        >
           <PlusIcon /> Add complaint
         </Button>
       }
@@ -116,6 +151,7 @@ function ComplaintRow({
   onRemove?: () => void;
 }) {
   const controls = useDragControls();
+  const error = row.complaint.trim() ? durationError(row.duration) : null;
   return (
     <Reorder.Item
       value={row}
@@ -141,11 +177,13 @@ function ComplaintRow({
       <Input
         aria-label={`Duration of complaint ${index + 1}`}
         type="number"
-        min={0}
+        min={1}
         inputMode="numeric"
         placeholder="For"
         value={row.duration}
         onChange={(event) => onChange({ duration: event.target.value })}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `duration-error-${row.key}` : undefined}
         className="col-start-2 font-mono sm:col-start-auto"
       />
       <NativeSelect
@@ -174,6 +212,15 @@ function ComplaintRow({
       ) : (
         <span className="hidden sm:block sm:size-8" />
       )}
+      {error ? (
+        <p
+          id={`duration-error-${row.key}`}
+          role="alert"
+          className="col-span-full col-start-2 text-xs text-status-urgent-text sm:col-start-2"
+        >
+          {error}
+        </p>
+      ) : null}
     </Reorder.Item>
   );
 }

@@ -8,8 +8,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 
+HEALTH = inline_serializer("Health", {"status": serializers.CharField(), "db": serializers.BooleanField()})
+
+
 class HealthView(APIView):
-    """GET /api/health/ -> {"status": "ok", "db": bool}; db is true only if a real query succeeded."""
+    """GET /api/health/ -> {"status": "ok", "db": true}, or 503 {"status": "unavailable", "db": false}
+    when the database can't answer, so Render's health check and uptime monitors see the outage
+    (audit D04: it used to say 200 either way)."""
 
     authentication_classes: list[type] = []
     permission_classes = [AllowAny]
@@ -17,7 +22,7 @@ class HealthView(APIView):
     @extend_schema(
         tags=["System"],
         summary="Health check",
-        responses=inline_serializer("Health", {"status": serializers.CharField(), "db": serializers.BooleanField()}),
+        responses={200: HEALTH, 503: HEALTH},  # one serializer: two with one name break the schema
     )
     def get(self, request: Request) -> Response:
         """Return service health including a live database check."""
@@ -28,4 +33,6 @@ class HealthView(APIView):
             db_ok = True
         except Exception:
             db_ok = False
-        return Response({"status": "ok", "db": db_ok})
+        if not db_ok:
+            return Response({"status": "unavailable", "db": False}, status=503)
+        return Response({"status": "ok", "db": True})

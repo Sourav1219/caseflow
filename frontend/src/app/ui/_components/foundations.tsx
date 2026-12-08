@@ -12,6 +12,8 @@ const SWATCHES: { name: string; token: string; className: string }[] = [
   { name: "clay", token: "--clay", className: "bg-clay" },
   { name: "clay text", token: "--clay-text", className: "bg-clay-text" },
   { name: "clay tint", token: "--clay-tint", className: "bg-clay-tint" },
+  { name: "ochre", token: "--ochre", className: "bg-ochre" },
+  { name: "ochre tint", token: "--ochre-tint", className: "bg-ochre-tint" },
   { name: "ink heading", token: "--ink-heading", className: "bg-ink-heading" },
   { name: "ink body", token: "--ink-body", className: "bg-ink-body" },
   { name: "ink muted", token: "--ink-muted", className: "bg-ink-muted" },

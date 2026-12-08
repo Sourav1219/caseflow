@@ -1,5 +1,8 @@
 /** Labels and formatting for patient data. Dates are shown in clinic time (Asia/Kolkata). */
+import { nationalDigits } from "@/lib/validation";
+
 const TIME_ZONE = "Asia/Kolkata";
+export const CLINIC_TIME_ZONE = TIME_ZONE;
 
 export const GENDERS = [
   { value: "FEMALE", label: "Female" },
@@ -38,15 +41,18 @@ export function formatDate(iso: string | null | undefined): string {
 
 /** Today in the clinic as YYYY-MM-DD (what <input type="date"> uses). */
 export function clinicToday(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE }).format(new Date());
+  return clinicDateOf(new Date());
 }
 
-/** Digits of an Indian mobile number, dropping spaces and a +91 / 91 / 0 prefix. */
+/** The clinic's calendar day (YYYY-MM-DD) of a moment, as Django's `timezone.localdate`. */
+export function clinicDateOf(moment: Date | string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE }).format(new Date(moment));
+}
+
+/** Digits of an Indian mobile number, dropping separators and a +91 / 91 / 0 prefix ("" if it has
+ * letters). The full rule lives in `lib/validation.ts`. */
 export function normalizePhone(value: string): string {
-  const digits = value.replace(/\D/g, "");
-  if (digits.length === 12 && digits.startsWith("91")) return digits.slice(2);
-  if (digits.length === 11 && digits.startsWith("0")) return digits.slice(1);
-  return digits;
+  return nationalDigits(value) ?? "";
 }
 
-export const INDIAN_MOBILE = /^[6-9]\d{9}$/;
+export { INDIAN_MOBILE } from "@/lib/validation";

@@ -24,19 +24,23 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from apps.audit.mixins import AuditedViewSetMixin, log_action
 from apps.audit.models import AuditLog
 from apps.core.permissions import IsAdmin, IsStaff
+from apps.core.exceptions import Conflict
 from apps.core.schema import crud_schema
 
 from .authentication import CookieJWTAuthentication, enforce_csrf
 from .cookies import clear_auth_cookies, set_auth_cookies, set_token_cookies
+from . import staff as staff_rules
 from .models import User
 from .serializers import (
     ChangePasswordSerializer,
     DoctorListSerializer,
     LoginSerializer,
     MeSerializer,
+    ProfileUpdateSerializer,
     StaffCreatedSerializer,
     StaffSerializer,
 )
+from .signup import SignupSerializer
 from .tokens import blacklist_all_tokens
 
 DetailSerializer = inline_serializer("Detail", {"detail": serializers.CharField()})
@@ -97,6 +101,33 @@ class LoginView(PublicAuthView):
         response = Response(MeSerializer(user).data)
         set_auth_cookies(response, refresh)
         log_action(request, AuditLog.Action.LOGIN, instance=user, user=user)
+        return response
+
+
+@extend_schema(tags=["Auth"])
+class SignupView(PublicAuthView):
+    """Patients make their own portal account (`apps/accounts/signup.py`). Staff never sign up here."""
+
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "signup"
+
+    @extend_schema(
+        summary="Create a patient account",
+        request=SignupSerializer,
+        responses={201: MeSerializer, 400: ErrorSerializer, 429: ErrorSerializer},
+    )
+    def post(self, request: Request) -> Response:
+        """Creates the patient record (new patient ID) and login, then signs them in with cookies."""
+        enforce_csrf(request)
+        serializer = SignupSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user: User = serializer.save()
+        patient = user.signup_patient  # type: ignore[attr-defined]
+        update_last_login(None, user)
+        response = Response(MeSerializer(user).data, status=status.HTTP_201_CREATED)
+        set_auth_cookies(response, RefreshToken.for_user(user))
+        log_action(request, AuditLog.Action.CREATE, instance=patient, patient=patient, user=user,
+                   details={"event": "self_signup"})
         return response
 
 
@@ -168,6 +199,23 @@ class MeView(APIView):
         """Role, profile and patient_id of the user owning the access cookie."""
         return Response(MeSerializer(request.user).data)
 
+    @extend_schema(summary="Edit your own details (staff)", request=ProfileUpdateSerializer,
+                   responses={200: MeSerializer, 400: ErrorSerializer, 403: ErrorSerializer})
+    def patch(self, request: Request) -> Response:
+        """Staff only: a patient's details are kept by the clinic. Refused with a temporary password."""
+        user: User = request.user  # type: ignore[assignment]
+        if user.role == User.Role.PATIENT:
+            raise exceptions.PermissionDenied("Ask the clinic to change your details.")
+        if user.must_change_password:
+            raise exceptions.PermissionDenied("Change your temporary password to continue.")
+        serializer = ProfileUpdateSerializer(user, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        if serializer.changed_fields:
+            log_action(request, AuditLog.Action.UPDATE, instance=user,
+                       details={"event": "profile_updated", "fields": serializer.changed_fields})
+        return Response(MeSerializer(user).data)
+
 
 @extend_schema(tags=["Auth"])
 class ChangePasswordView(APIView):
@@ -175,9 +223,11 @@ class ChangePasswordView(APIView):
 
     permission_classes = [IsAuthenticated]
     allow_temporary_password = True
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "password"
 
     @extend_schema(summary="Change password", request=ChangePasswordSerializer,
-                   responses={200: MeSerializer, 400: ErrorSerializer})
+                   responses={200: MeSerializer, 400: ErrorSerializer, 429: ErrorSerializer})
     def post(self, request: Request) -> Response:
         """Validates the old password and Django's password rules, then clears must_change_password."""
         serializer = ChangePasswordSerializer(data=request.data, context={"request": request})
@@ -195,8 +245,10 @@ class ChangePasswordView(APIView):
 
 @crud_schema("Staff", "staff member", "staff members")
 class StaffViewSet(AuditedViewSetMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin,
-                   mixins.CreateModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet[User]):
-    """Admin only: doctors and receptionists. Deactivate instead of delete."""
+                   mixins.CreateModelMixin, mixins.UpdateModelMixin, mixins.DestroyModelMixin,
+                   viewsets.GenericViewSet[User]):
+    """Admin only: doctors and receptionists. Accounts that were used are deactivated, never deleted;
+    an account that was never used (e.g. made by mistake) can be deleted."""
 
     serializer_class = StaffSerializer
     permission_classes = [IsAdmin]
@@ -207,9 +259,42 @@ class StaffViewSet(AuditedViewSetMixin, mixins.ListModelMixin, mixins.RetrieveMo
     ordering = ["first_name", "last_name"]
 
     def get_queryset(self) -> QuerySet[User]:
-        return User.objects.filter(role__in=[User.Role.DOCTOR, User.Role.RECEPTIONIST]).select_related(
-            "doctor_profile"
+        return (
+            User.objects.filter(role__in=[User.Role.DOCTOR, User.Role.RECEPTIONIST])
+            .select_related("doctor_profile")
+            .prefetch_related("schedules")
+            .annotate(has_activity=staff_rules.has_activity())
         )
+
+    @extend_schema(tags=["Staff"], summary="Delete a staff account that was never used",
+                   responses={204: None, 409: ErrorSerializer})
+    def destroy(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """409 if the account has signed in or has visits/appointments: deactivate it instead."""
+        user = self.get_object()
+        if user.has_activity:  # type: ignore[attr-defined]
+            raise Conflict(staff_rules.HAS_ACTIVITY_MESSAGE)
+        log_action(request, AuditLog.Action.DELETE, instance=user,
+                   details={"username": user.username, "role": user.role})
+        user.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(tags=["Staff"], summary="Issue a new temporary password", request=None,
+                   responses={200: inline_serializer("StaffPasswordReset", {
+                       "username": serializers.CharField(), "temporary_password": serializers.CharField(),
+                   })})
+    @action(detail=True, methods=["post"], url_path="reset-password")
+    def reset_password(self, request: Request, pk: str | None = None) -> Response:
+        """Shown once; they must choose a new password at their next sign-in. Open sessions end."""
+        user = self.get_object()
+        password = staff_rules.temporary_staff_password()
+        user.set_password(password)
+        user.must_change_password = True
+        user.save(update_fields=["password", "must_change_password"])
+        blacklist_all_tokens(user)
+        log_action(request, AuditLog.Action.UPDATE, instance=user, details={"event": "password_reset"})
+        response = Response({"username": user.username, "temporary_password": password})
+        response["Cache-Control"] = "no-store"
+        return response
 
     @extend_schema(tags=["Staff"], summary="Create a staff member",
                    responses={201: StaffCreatedSerializer, 400: ErrorSerializer})

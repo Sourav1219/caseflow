@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en-IN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Clinic daybook · CaseFlow</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="assets/theme.css" />
+    <link rel="stylesheet" href="assets/fonts.css" />
+    <link rel="stylesheet" href="styles.css" />
+    <script defer src="data.js"></script>
+    <script defer src="landscape.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header>
+      <div class="frame mast">
+        <a class="brand" aria-label="CaseFlow daybook" href="#daybook"
+          ><span class="mark"
+            ><svg class="icon" aria-hidden="true">
+              <use href="assets/icons.svg#Activity"></use></svg></span
+          >CaseFlow</a
+        ><span class="office">Clinic administration</span><span class="preview">Sample workspace</span
+        ><button id="theme" class="iconbtn" type="button" aria-label="Switch theme"></button>
+      </div>
+      <nav aria-label="Workspace"><div id="nav" class="frame navlinks"></div></nav>
+    </header>
+    <main id="main" tabindex="-1" class="frame"></main>
+    <footer class="frame">
+      <span>CaseFlow <i>/</i> Admin design preview</span
+      ><span>Fictional records · Edits reset on reload</span>
+    </footer>
+    <dialog id="sheet" aria-labelledby="sheet-title"><div id="sheet-body"></div></dialog>
+    <div id="notice" role="status" aria-live="polite"></div>
+  </body>
+</html>

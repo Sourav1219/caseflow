@@ -22,7 +22,8 @@ class PermissionClassTests(APITestBase):
         view = SimpleNamespace()
         self.assertTrue(IsStaff().has_permission(fake_request(self.receptionist), view))  # type: ignore[arg-type]
         self.assertFalse(IsStaff().has_permission(fake_request(self.patient_user), view))  # type: ignore[arg-type]
-        self.assertTrue(IsClinical().has_permission(fake_request(self.admin), view))  # type: ignore[arg-type]
+        self.assertTrue(IsClinical().has_permission(fake_request(self.doctor), view))  # type: ignore[arg-type]
+        self.assertFalse(IsClinical().has_permission(fake_request(self.admin), view))  # type: ignore[arg-type]
         self.assertFalse(IsClinical().has_permission(fake_request(self.receptionist), view))  # type: ignore[arg-type]
         perm = role_access(read=("DOCTOR", "ADMIN"), write=("DOCTOR",))()
         self.assertTrue(perm.has_permission(fake_request(self.admin, "GET"), view))  # type: ignore[arg-type]

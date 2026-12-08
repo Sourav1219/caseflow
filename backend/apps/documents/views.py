@@ -15,7 +15,8 @@ from rest_framework.request import Request
 
 from apps.audit.mixins import AuditedViewSetMixin, log_action
 from apps.audit.models import AuditLog
-from apps.core.permissions import IsStaff
+from apps.cases.care import scope_patients
+from apps.core.permissions import CARE_TEAM, role_access
 from apps.core.schema import crud_schema
 
 from .models import PatientDocument
@@ -26,17 +27,21 @@ THUMBNAIL_SIZE = (320, 320)
 
 @crud_schema("Documents", "document", "documents")
 class PatientDocumentViewSet(AuditedViewSetMixin, viewsets.ModelViewSet[PatientDocument]):
-    """Staff only for now (the patient portal arrives in Phase 11)."""
+    """Doctors and receptionists (reports are medical data, so not the admin). Patients use the portal."""
 
     serializer_class = PatientDocumentSerializer
-    permission_classes = [IsStaff]
+    permission_classes = [role_access(read=CARE_TEAM, write=CARE_TEAM)]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
     filterset_fields = ["patient", "visit", "category"]
     search_fields = ["title"]
     ordering = ["-created_at"]
 
     def get_queryset(self) -> QuerySet[PatientDocument]:
-        return PatientDocument.objects.select_related("patient", "uploaded_by")
+        # A doctor: their own patients' documents (care.py); receptionists: every patient's.
+        # Archived patients' files are hidden from staff (kept, not deleted; the admin restores).
+        documents = PatientDocument.objects.select_related("patient", "uploaded_by").filter(
+            patient__archived_at__isnull=True)
+        return scope_patients(documents, self.request, "patient")
 
     def get_create_kwargs(self) -> dict[str, Any]:
         return {"uploaded_by": self.request.user, "uploaded_by_patient": False}

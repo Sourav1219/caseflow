@@ -5,3 +5,4 @@ next-env.d.ts
 src/types/api.d.ts
 public
 src/components/ui
+.mcp.json

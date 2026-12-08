@@ -16,7 +16,7 @@ const badgeVariants = cva(
         secondary: "bg-subtle text-ink-body [a]:hover:bg-mist",
         outline: "border-line-strong text-ink-body [a]:hover:bg-subtle",
         ghost: "text-ink-muted hover:bg-subtle",
-        link: "text-clay-text underline-offset-4 hover:underline",
+        link: "text-ochre underline-offset-4 hover:underline",
         success: "bg-status-active-bg text-status-active-text",
         warning: "bg-status-waiting-bg text-status-waiting-text",
         destructive: "bg-status-urgent-bg text-status-urgent-text",

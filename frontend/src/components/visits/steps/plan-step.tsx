@@ -12,9 +12,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { clinicToday } from "@/lib/patients/format";
+import { clinicDateOf, clinicToday } from "@/lib/patients/format";
 import type { DiagnosisKind, VisitDetail } from "@/lib/visits/types";
 import { cn } from "@/lib/utils";
+import { FOLLOW_UP_MAX_DAYS, icd10Error, LIST_LIMITS } from "@/lib/validation";
 
 import { useAutosave } from "../autosave";
 import { DictationTextarea } from "../dictation";
@@ -39,9 +40,11 @@ const QUICK = [
 ];
 
 export function PlanStep({ visit }: { visit: VisitDetail }) {
-  const { schedule } = useAutosave();
+  const { schedule, hold, recall } = useAutosave();
   const save = useSaveVisit(visit.id);
   const [rows, setRows] = useState<Row[]>(() => {
+    const kept = recall<Row[]>("diagnoses"); // held back last time: a code Django would refuse
+    if (kept) return kept;
     const saved = (visit.diagnoses ?? []).map((item) => ({
       key: newKey(),
       description: item.description,
@@ -59,6 +62,13 @@ export function PlanStep({ visit }: { visit: VisitDetail }) {
 
   const commitRows = (next: Row[]) => {
     setRows(next);
+    const invalid = next.filter((row) => row.description.trim() && icd10Error(row.icd10));
+    if (invalid.length) {
+      const names = invalid.map((row) => row.description.trim()).join(", ");
+      hold("diagnoses", `Diagnoses: check the ICD-10 code for ${names}.`, next);
+      return;
+    }
+    hold("diagnoses", null);
     const payload = next
       .filter((row) => row.description.trim())
       .map((row) => ({
@@ -71,13 +81,28 @@ export function PlanStep({ visit }: { visit: VisitDetail }) {
   const updateRow = (key: string, patch: Partial<Row>) =>
     commitRows(rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
 
+  // Django takes a follow-up after the visit's own day (when it started, else when it was made), not
+  // after today: a draft finished the next morning still offers the day after the visit (audit VAL-07).
+  const visitMoment = visit.started_at ?? visit.created_at;
+  const visitDay = parseISO(visitMoment ? clinicDateOf(visitMoment) : clinicToday());
+  const firstFollowUp = format(addDays(visitDay, 1), "yyyy-MM-dd");
+  const lastFollowUp = format(addDays(visitDay, FOLLOW_UP_MAX_DAYS), "yyyy-MM-dd");
+  const followUpProblem = (day: string) =>
+    !day
+      ? ""
+      : day < firstFollowUp
+        ? "Choose a day after this visit."
+        : day > lastFollowUp
+          ? "Choose a day within a year of this visit."
+          : "";
+  const followUpError = followUpProblem(plan.follow_up_date);
+
   const commitPlan = (patch: Partial<typeof plan>) => {
     const next = { ...plan, ...patch };
     setPlan(next);
+    if (followUpProblem(next.follow_up_date)) return; // shown under the date
     schedule("plan", () => save({ ...next, follow_up_date: next.follow_up_date || null }));
   };
-
-  const today = parseISO(clinicToday());
 
   return (
     <div className="space-y-5">
@@ -89,6 +114,12 @@ export function PlanStep({ visit }: { visit: VisitDetail }) {
             type="button"
             size="sm"
             variant="outline"
+            disabled={rows.length >= LIST_LIMITS.diagnoses}
+            title={
+              rows.length >= LIST_LIMITS.diagnoses
+                ? `${LIST_LIMITS.diagnoses} diagnoses is the most`
+                : undefined
+            }
             onClick={() =>
               setRows([...rows, { key: newKey(), description: "", icd10: "", kind: "PROVISIONAL" }])
             }
@@ -116,6 +147,10 @@ export function PlanStep({ visit }: { visit: VisitDetail }) {
                 value={row.icd10}
                 maxLength={10}
                 onChange={(event) => updateRow(row.key, { icd10: event.target.value })}
+                aria-invalid={Boolean(row.description.trim() && icd10Error(row.icd10)) || undefined}
+                aria-describedby={
+                  row.description.trim() && icd10Error(row.icd10) ? `icd-error-${row.key}` : undefined
+                }
                 className="w-28 font-mono uppercase"
               />
               <div
@@ -153,6 +188,15 @@ export function PlanStep({ visit }: { visit: VisitDetail }) {
               ) : (
                 <span className="size-8" />
               )}
+              {row.description.trim() && icd10Error(row.icd10) ? (
+                <p
+                  id={`icd-error-${row.key}`}
+                  role="alert"
+                  className="basis-full text-xs text-status-urgent-text"
+                >
+                  {icd10Error(row.icd10)}
+                </p>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -196,13 +240,16 @@ export function PlanStep({ visit }: { visit: VisitDetail }) {
             <Input
               id="plan-follow-up"
               type="date"
-              min={clinicToday()}
+              min={firstFollowUp}
+              max={lastFollowUp}
               value={plan.follow_up_date}
               onChange={(event) => commitPlan({ follow_up_date: event.target.value })}
+              aria-invalid={Boolean(followUpError) || undefined}
+              aria-describedby={followUpError ? "plan-follow-up-error" : undefined}
               className="w-44 font-mono"
             />
             {QUICK.map((quick) => {
-              const value = format(quick.date(today), "yyyy-MM-dd");
+              const value = format(quick.date(visitDay), "yyyy-MM-dd");
               return (
                 <Button
                   key={quick.label}
@@ -227,6 +274,11 @@ export function PlanStep({ visit }: { visit: VisitDetail }) {
               </Button>
             ) : null}
           </div>
+          {followUpError ? (
+            <p id="plan-follow-up-error" role="alert" className="text-xs text-status-urgent-text">
+              {followUpError}
+            </p>
+          ) : null}
         </div>
       </StepCard>
 

@@ -11,7 +11,11 @@ RECEPTIONIST = "RECEPTIONIST"
 PATIENT = "PATIENT"
 
 STAFF_ROLES = (ADMIN, DOCTOR, RECEPTIONIST)
-CLINICAL_ROLES = (DOCTOR, ADMIN)
+# Medical records (visits, notes, history, prescriptions): doctors only. The admin runs the clinic
+# (accounts, patient details, appointments, settings, audit) but never reads medical data.
+CLINICAL_ROLES = (DOCTOR,)
+# Staff who look after the patient in person: vitals, the allergy alert and uploaded reports.
+CARE_TEAM = (DOCTOR, RECEPTIONIST)
 
 
 def user_role(request: Request) -> str | None:
@@ -23,8 +27,13 @@ def user_role(request: Request) -> str | None:
 
 
 def is_clinical(request: Request) -> bool:
-    """Doctors and admins may see clinical-only fields such as doctor_private_notes."""
+    """Only doctors may see clinical-only fields such as doctor_private_notes."""
     return user_role(request) in CLINICAL_ROLES
+
+
+def is_admin(request: Request | None) -> bool:
+    """The clinic admin, who must not be shown medical fields (allergies, blood group, visit dates)."""
+    return request is not None and user_role(request) == ADMIN
 
 
 class HasRole(BasePermission):
@@ -59,7 +68,7 @@ class IsStaff(HasRole):
 
 
 class IsClinical(HasRole):
-    """Doctor or admin."""
+    """Doctors (the roles that may read medical records)."""
 
     roles = CLINICAL_ROLES
 

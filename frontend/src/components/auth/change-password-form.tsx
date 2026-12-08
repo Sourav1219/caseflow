@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { api, isApiError } from "@/lib/api";
 import { ROLE_HOME, type Me } from "@/lib/auth/roles";
+import { PASSWORD_MAX, PASSWORD_MAX_MESSAGE, SAME_PASSWORD_MESSAGE } from "@/lib/validation";
 
 import { FormAlert } from "./form-alert";
 import { PasswordInput } from "./password-input";
@@ -20,7 +21,7 @@ import { StrengthMeter } from "./strength-meter";
 const schema = z
   .object({
     old_password: z.string().min(1, "Enter your current password."),
-    new_password: z.string().min(8, "Use at least 8 characters."),
+    new_password: z.string().min(8, "Use at least 8 characters.").max(PASSWORD_MAX, PASSWORD_MAX_MESSAGE),
     confirm: z.string().min(1, "Type the new password again."),
   })
   .refine((values) => values.new_password === values.confirm, {
@@ -29,12 +30,13 @@ const schema = z
   })
   .refine((values) => values.new_password !== values.old_password, {
     path: ["new_password"],
-    message: "Choose a password different from the current one.",
+    message: SAME_PASSWORD_MESSAGE,
   });
 
 type Values = z.infer<typeof schema>;
 
-export function ChangePasswordForm({ user }: { user: Me }) {
+/** `onDone` keeps the user on the page (the profile): no redirect, and Cancel instead of "Back". */
+export function ChangePasswordForm({ user, onDone }: { user: Me; onDone?: () => void }) {
   const queryClient = useQueryClient();
   const [failure, setFailure] = useState<{ message: string | null; attempt: number }>({
     message: null,
@@ -69,6 +71,12 @@ export function ChangePasswordForm({ user }: { user: Me }) {
       return fail(placed ? "Please fix the highlighted field." : error.detail);
     }
     toast.success("Password changed. Other devices have been logged out.");
+    if (onDone) {
+      setBusy(false);
+      form.reset();
+      onDone();
+      return;
+    }
     queryClient.clear();
     window.location.assign(ROLE_HOME[user.role]);
   });
@@ -132,7 +140,11 @@ export function ChangePasswordForm({ user }: { user: Me }) {
         <Button type="submit" size="lg" className="w-full" loading={busy}>
           {busy ? "Saving…" : "Change password"}
         </Button>
-        {forced ? (
+        {onDone ? (
+          <Button type="button" variant="ghost" className="w-full" onClick={onDone}>
+            Cancel
+          </Button>
+        ) : forced ? (
           <Button type="button" variant="ghost" className="w-full" onClick={() => void logout()}>
             Log out instead
           </Button>

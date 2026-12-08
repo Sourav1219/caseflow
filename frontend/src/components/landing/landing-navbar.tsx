@@ -71,7 +71,10 @@ export function LandingNavbar() {
           ))}
         </ul>
 
-        <ThemeToggle reveal />
+        <ThemeToggle />
+        <Button asChild size="sm" variant="ghost" className="hidden sm:inline-flex">
+          <Link href="/signup">Sign up</Link>
+        </Button>
         <Button asChild size="sm" className="hidden sm:inline-flex">
           <Link href="/login">
             Log in <ArrowIcon />
@@ -96,7 +99,7 @@ export function LandingNavbar() {
           >
             <SheetHeader className="px-6 pt-6">
               <SheetTitle className="font-display text-2xl">Menu</SheetTitle>
-              <SheetDescription>Jump to a part of the page or log in.</SheetDescription>
+              <SheetDescription>Jump to a part of the page, sign up or log in.</SheetDescription>
             </SheetHeader>
             <ul className="flex flex-col gap-1 px-3">
               {NAV_ITEMS.map((item) => (
@@ -118,6 +121,11 @@ export function LandingNavbar() {
               ))}
             </ul>
             <SheetFooter className="px-6 pb-6">
+              <Button asChild size="lg" variant="outline">
+                <Link href="/signup" onClick={() => setMenuOpen(false)}>
+                  Create an account
+                </Link>
+              </Button>
               <Button asChild size="lg">
                 <Link href="/login" onClick={() => setMenuOpen(false)}>
                   Log in <ArrowIcon />

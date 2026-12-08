@@ -2,6 +2,7 @@
  * Copy for the public pages, kept in one place. Every claim is a product fact (what the backend and
  * the role rules actually do): no testimonials, reviews or usage numbers.
  */
+import { FOLLOW_UP_STEPS, ROS_SYSTEMS, WIZARD_STEPS } from "@/lib/visits/clinical";
 import {
   CalendarCheckIcon,
   ClipboardListIcon,
@@ -27,21 +28,11 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "faq", label: "FAQ" },
 ];
 
-/** The case wizard's 12 steps, in order (they map onto the backend's visit and history sections). */
-export const CASE_STEPS = [
-  "Vitals",
-  "Chief complaints",
-  "Present illness",
-  "Past history",
-  "Medications and allergies",
-  "Family history",
-  "Social history",
-  "Immunizations",
-  "Review of systems",
-  "Examination and body map",
-  "Diagnosis",
-  "Plan and follow-up",
-] as const;
+/** The case wizard's steps, in order, taken from the wizard itself so the public pages can't drift
+ * from the product (audit L04: they said 12 steps while the wizard has 8). */
+export const CASE_STEPS = WIZARD_STEPS.map((step) => step.title);
+const STEP_COUNT = WIZARD_STEPS.length;
+const FOLLOW_UP_COUNT = FOLLOW_UP_STEPS.length;
 
 export interface Stat {
   value: number;
@@ -54,10 +45,10 @@ export interface Stat {
 
 export const STATS: Stat[] = [
   {
-    value: 12,
+    value: STEP_COUNT,
     label: "step case history",
     note: "Vitals to plan, in the order a doctor thinks.",
-    spoken: "12-step case history",
+    spoken: `${STEP_COUNT}-step case history`,
   },
   {
     value: 4,
@@ -97,7 +88,7 @@ export const STEPS: Step[] = [
   {
     title: "Take the case",
     who: "Doctor",
-    body: "The doctor walks the 12-step history: complaints, present illness, past and family history, review of systems and the examination.",
+    body: `The doctor walks the ${STEP_COUNT}-step history: complaints, present illness, past and family history, review of systems and the examination.`,
     icon: ClipboardListIcon,
   },
   {
@@ -126,11 +117,12 @@ export interface Feature {
 export const FEATURES: Feature[] = [
   {
     id: "wizard",
-    title: "12-step case wizard",
+    title: `${STEP_COUNT}-step case wizard`,
     summary: "History taking in the order doctors think: complaints first, plan last.",
     details: [
       "Each section is saved separately, so a half-finished case is never lost.",
-      "Review of systems covers 12 body systems with positive and negative findings.",
+      `Review of systems covers ${ROS_SYSTEMS.length} body systems with positive and negative findings.`,
+      `Follow-ups use a shorter ${FOLLOW_UP_COUNT}-step form that starts from the last visit's complaints.`,
       "A completed visit becomes read-only, so the record can't change afterwards.",
     ],
   },
@@ -209,7 +201,7 @@ export const PORTALS: Portal[] = [
     icon: StethoscopeIcon,
     tagline: "Everything clinical.",
     can: [
-      "Take the full 12-step case history",
+      `Take the full ${STEP_COUNT}-step case history`,
       "Prescribe from templates and print PDFs",
       "Review past visits and private notes",
     ],

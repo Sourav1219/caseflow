@@ -9,7 +9,7 @@ from rest_framework import status
 from apps.cases.models import ChiefComplaint, Visit, Vitals
 from apps.core.testing import APITestBase
 
-from .models import Appointment
+from .models import Appointment, DoctorSchedule
 
 
 class CheckInDraftVisitTests(APITestBase):
@@ -21,6 +21,8 @@ class CheckInDraftVisitTests(APITestBase):
 
     def setUp(self) -> None:
         super().setUp()
+        # The shared fixture's draft (same doctor and patient, today) would become the booking's visit.
+        Visit.objects.filter(pk=self.visit.pk).delete()
         self.auth(self.receptionist)
         self.appt = self.book(Appointment.Status.CONFIRMED)
         self.url = reverse("appointment-detail", args=[self.appt.pk])
@@ -83,14 +85,27 @@ class CheckInDraftVisitTests(APITestBase):
         self.assertTrue(Visit.objects.filter(pk=visit_id).exists())
 
 
+def working_day(after: int = 1) -> datetime.date:
+    """The `after`-th opening day (Monday to Saturday) after today."""
+    day = timezone.localdate()
+    while after:
+        day += datetime.timedelta(days=1)
+        after -= day.weekday() != 6
+    return day
+
+
 class BookingTests(APITestBase):
     def setUp(self) -> None:
         super().setUp()
+        self.day, self.day2 = working_day(1), working_day(2)
+        for weekday in range(7):  # Dr 1 works 9 to 1 every day
+            DoctorSchedule.objects.create(doctor=self.doctor, weekday=weekday, start_time=datetime.time(9, 0),
+                                          end_time=datetime.time(13, 0))
         self.auth(self.receptionist)
 
     def payload(self, **extra: object) -> dict[str, object]:
-        body: dict[str, object] = {"patient": self.patient.pk, "doctor": self.doctor.pk, "date": "2026-12-02",
-                                   "start_time": "10:15", "source": "PHONE"}
+        body: dict[str, object] = {"patient": self.patient.pk, "doctor": self.doctor.pk,
+                                   "date": self.day.isoformat(), "start_time": "10:15", "source": "PHONE"}
         body.update(extra)
         return body
 
@@ -106,21 +121,26 @@ class BookingTests(APITestBase):
         clash = self.client.post(reverse("appointment-list"), self.payload(status="CONFIRMED"))
         self.assertEqual(clash.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("already has a booking at 10:15", clash.data["errors"]["start_time"][0])
-        walk_in = self.client.post(reverse("appointment-list"), self.payload(status="CHECKED_IN", source="WALK_IN"))
-        self.assertEqual(walk_in.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(walk_in.data["token_number"], 2)
+        # A walk-in comes from the walk-in action, never from an ordinary booking (audit P-10).
+        sneaked = self.client.post(reverse("appointment-list"), self.payload(
+            status="CHECKED_IN", source="WALK_IN", date=timezone.localdate().isoformat()))
+        self.assertEqual(sneaked.status_code, status.HTTP_400_BAD_REQUEST)
+        walk_in = self.client.post(reverse("appointment-walk-in"),
+                                   {"patient": self.patient.pk, "doctor": self.doctor.pk}, format="json")
+        self.assertEqual(walk_in.status_code, status.HTTP_201_CREATED, walk_in.data)
+        self.assertEqual(walk_in.data["token_number"], 1)  # today; the clash above is on another day
         self.assertIsNotNone(walk_in.data["visit_id"])  # walk-in checked in -> draft visit
 
     def test_moving_to_another_day_gets_a_new_token(self) -> None:
         first = self.client.post(reverse("appointment-list"), self.payload(status="CONFIRMED")).data
-        other = self.book(Appointment.Status.CONFIRMED, date=datetime.date(2026, 12, 3), start=datetime.time(9, 0))
-        moved = self.client.patch(reverse("appointment-detail", args=[first["id"]]), {"date": "2026-12-03"})
+        other = self.book(Appointment.Status.CONFIRMED, date=self.day2, start=datetime.time(9, 0))
+        moved = self.client.patch(reverse("appointment-detail", args=[first["id"]]), {"date": self.day2.isoformat()})
         self.assertEqual(moved.status_code, status.HTTP_200_OK, moved.data)
         self.assertEqual(moved.data["token_number"], other.token_number + 1)
 
     def test_filters_and_no_delete(self) -> None:
         self.client.post(reverse("appointment-list"), self.payload(status="CONFIRMED"))
-        self.assertEqual(self.client.get(reverse("appointment-list"), {"date": "2026-12-02"}).data["count"], 1)
+        self.assertEqual(self.client.get(reverse("appointment-list"), {"date": self.day.isoformat()}).data["count"], 1)
         self.assertEqual(self.client.get(reverse("appointment-list"), {"status": "CANCELLED"}).data["count"], 0)
         appt = Appointment.objects.get()
         self.assertEqual(self.client.delete(reverse("appointment-detail", args=[appt.pk])).status_code, 405)

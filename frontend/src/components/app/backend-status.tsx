@@ -8,7 +8,8 @@ interface Health {
 async function checkBackend(backend: string): Promise<{ ok: boolean; message: string }> {
   try {
     const res = await fetch(`${backend}/api/health/`, { cache: "no-store" });
-    if (!res.ok) return { ok: false, message: `Backend error: HTTP ${res.status}` };
+    // 503 still carries the body: Django is up but its database isn't.
+    if (!res.ok && res.status !== 503) return { ok: false, message: `Backend error: HTTP ${res.status}` };
     const data = (await res.json()) as Health;
     return {
       ok: data.db,

@@ -30,7 +30,12 @@ export function UserMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" className="rounded-full" aria-label={`Account menu for ${user.full_name}`}>
+        {/* The name starts with the initials shown, so voice control can use them (audit Q01). */}
+        <button
+          type="button"
+          className="rounded-full"
+          aria-label={`${initials(user.full_name)}: account menu for ${user.full_name}`}
+        >
           <Avatar>
             <AvatarFallback>{initials(user.full_name)}</AvatarFallback>
           </Avatar>
