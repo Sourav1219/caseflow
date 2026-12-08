@@ -61,6 +61,9 @@ if S3_BUCKET:
             "region_name": config("S3_REGION"),
             "access_key": config("S3_ACCESS_KEY_ID"),
             "secret_key": config("S3_SECRET_ACCESS_KEY"),
+            # Supabase's session-token sign-in: key id = project ref, secret = anon key, token = the
+            # service_role key. Leave empty when using an access key pair made in the dashboard.
+            "security_token": config("S3_SESSION_TOKEN", default="") or None,
             "default_acl": None,
             "querystring_auth": True,
             "file_overwrite": False,

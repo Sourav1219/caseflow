@@ -35,6 +35,8 @@ services:
         sync: false
       - key: S3_SECRET_ACCESS_KEY
         sync: false
+      - key: S3_SESSION_TOKEN
+        sync: false # Supabase session-token sign-in (the service_role key); empty with a dashboard key pair
       - key: TRUSTED_PROXY_COUNT
         value: "2" # Vercel + Render's load balancer
       - key: WEB_CONCURRENCY
